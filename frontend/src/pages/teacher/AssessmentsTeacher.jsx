@@ -346,6 +346,9 @@ export default function TeacherAssessments() {
   /* ── Marks summary report (all assessments of a module in a term) ── */
   const [summary, setSummary]           = useState(null);
   const [summaryLoading, setSummaryLoading] = useState(false);
+  // 'formative' = only the formative assessments + their average/%/decision;
+  // 'complete'  = every formative, the integrated and the comprehensive.
+  const [reportMode, setReportMode] = useState('complete');
 
   /* ── Marks modal state ── */
   const [marksModal, setMarksModal]   = useState(null);
@@ -663,26 +666,61 @@ export default function TeacherAssessments() {
     finally { setMarksLoading(false); }
   }
 
-  /* Print / save as PDF: opens a clean printable copy of the report. */
+  /* What the report shows for the chosen mode — shared by the on-screen
+     report and the printable copy so they can never disagree. */
+  function buildReportView(sm, mode) {
+    const formativeOnly = mode === 'formative';
+    return {
+      formativeOnly,
+      label: formativeOnly ? 'Formative assessments only' : 'Complete report (Formative + Integrated + Comprehensive)',
+      assessments: formativeOnly ? sm.assessments.filter(a => a.type === 'FA') : sm.assessments,
+      stats: formativeOnly
+        ? { class_average_pct: sm.stats.fa_class_average_pct, competent: sm.stats.fa_competent, not_yet_competent: sm.stats.fa_not_yet_competent }
+        : { class_average_pct: sm.stats.class_average_pct, competent: sm.stats.competent, not_yet_competent: sm.stats.not_yet_competent },
+      pctOf: (st) => (formativeOnly ? st.fa_pct : st.result_pct),
+      decisionOf: (st) => (formativeOnly ? st.fa_decision : st.decision),
+    };
+  }
+
+  /* Print / save as PDF: opens a clean printable copy of the report, in the
+     mode currently selected (Formative only / Complete). */
   function printSummary() {
     if (!summary) return;
+    const view = buildReportView(summary, reportMode);
+    const mw = summary.course.total_marks;
     const esc = (v) => String(v ?? '').replace(/[&<>"]/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[ch]));
     const f = (v, d = 1) => (v == null ? '—' : Number(v).toFixed(d).replace(/\.0+$/, '').replace(/(\.\d*[1-9])0+$/, '$1'));
-    const head = summary.assessments.map(a => `<th>${esc(a.title)}<br><small>/${a.max_marks}</small></th>`).join('');
-    const rows = summary.students.map((st, i) => `<tr><td>${i + 1}</td><td class="l">${esc(st.name)}</td>${
-      summary.assessments.map(a => `<td>${st.scores[a.id]?.marks ?? '—'}</td>`).join('')
-    }<td>${f(st.fa_avg, 2)}</td><td>${f(st.ia_avg, 2)}</td><td>${f(st.ca, 2)}</td><td><b>${st.result_pct == null ? '—' : f(st.result_pct) + '%'}</b></td><td>${st.decision || '—'}</td></tr>`).join('');
+    const head = view.assessments.map(a => `<th>${esc(a.title)}<br><small>/${a.max_marks}</small></th>`).join('');
+    const summaryCols = view.formativeOnly
+      ? `<th>Formative avg<br><small>/${mw}</small></th><th>%</th><th>Decision</th>`
+      : `<th>Formative avg<br><small>/${mw}</small></th><th>Integrated avg<br><small>/${mw}</small></th><th>Comprehensive<br><small>/${mw}</small></th><th>Term %</th><th>Decision</th>`;
+    const rows = summary.students.map((st, i) => {
+      const pc = view.pctOf(st);
+      const dec = view.decisionOf(st);
+      const decCls = dec === 'C' ? 'c' : dec === 'NYC' ? 'nyc' : '';
+      const marks = view.assessments.map(a => `<td>${st.scores[a.id]?.marks ?? '—'}</td>`).join('');
+      const tail = view.formativeOnly
+        ? `<td>${f(st.fa_avg, 2)}</td><td><b>${pc == null ? '—' : f(pc) + '%'}</b></td><td class="${decCls}"><b>${dec || '—'}</b></td>`
+        : `<td>${f(st.fa_avg, 2)}</td><td>${f(st.ia_avg, 2)}</td><td>${f(st.ca, 2)}</td><td><b>${pc == null ? '—' : f(pc) + '%'}</b></td><td class="${decCls}"><b>${dec || '—'}</b></td>`;
+      return `<tr><td>${i + 1}</td><td class="l">${esc(st.name)}</td>${marks}${tail}</tr>`;
+    }).join('');
+    const note = view.formativeOnly
+      ? `Each formative mark is converted to the module weight (mark ÷ maximum × ${mw}); the formative average is the mean of all formative assessments. % = Formative avg ÷ ${mw}.`
+      : `Each mark is converted to the module weight (mark ÷ maximum × ${mw}). Several assessments of one type are averaged. Term % = (Formative + Comprehensive) ÷ (2 × ${mw}).`;
     const w = window.open('', '_blank');
     if (!w) { toast.error('Allow pop-ups to print the report'); return; }
-    w.document.write(`<!doctype html><html><head><title>${esc(summary.course.name)} – ${esc(summary.term)} marks report</title><style>
-      body{font-family:Arial,sans-serif;color:#111;margin:24px}h1{font-size:18px;margin:0 0 4px}.sub{color:#555;font-size:12px;margin-bottom:14px}
+    w.document.write(`<!doctype html><html><head><title>${esc(summary.course.name)} – ${esc(summary.term)} ${view.formativeOnly ? 'formative' : 'complete'} marks report</title><style>
+      body{font-family:Arial,sans-serif;color:#111;margin:24px}h1{font-size:18px;margin:0 0 4px}.sub{color:#555;font-size:12px;margin-bottom:6px}
+      .mode{display:inline-block;font-size:11px;font-weight:700;color:#1e3a8a;background:#eef2f7;border:1px solid #c7d2e6;border-radius:6px;padding:3px 9px;margin-bottom:12px}
       table{border-collapse:collapse;width:100%;font-size:11px}th,td{border:1px solid #bbb;padding:5px 6px;text-align:center}th{background:#eef2f7}td.l{text-align:left}
+      td.c{color:#15803d}td.nyc{color:#b91c1c}
       small{font-weight:400;color:#555}.note{margin-top:12px;font-size:11px;color:#444;line-height:1.5}@media print{button{display:none}}
     </style></head><body>
       <h1>${esc(summary.course.name)} — Marks Report</h1>
-      <div class="sub">${esc(summary.class.name)} · ${esc(summary.term)} · ${esc(summary.academic_year)} · Module weight ${summary.course.total_marks} · Passing line ${summary.stats.passing_line}%${summary.stats.class_average_pct != null ? ' · Class average ' + summary.stats.class_average_pct + '%' : ''}</div>
-      <table><thead><tr><th>#</th><th>Student</th>${head}<th>Formative avg<br><small>/${summary.course.total_marks}</small></th><th>Integrated avg<br><small>/${summary.course.total_marks}</small></th><th>Comprehensive<br><small>/${summary.course.total_marks}</small></th><th>Term %</th><th>Decision</th></tr></thead><tbody>${rows}</tbody></table>
-      <div class="note">Each mark is converted to the module weight (mark ÷ maximum × ${summary.course.total_marks}). Several assessments of one type are averaged. Term % = (Formative + Comprehensive) ÷ (2 × ${summary.course.total_marks}).</div>
+      <div class="sub">${esc(summary.class.name)} · ${esc(summary.term)} · ${esc(summary.academic_year)} · Module weight ${mw} · Passing line ${summary.stats.passing_line}%${view.stats.class_average_pct != null ? ' · Class average ' + view.stats.class_average_pct + '%' : ''} · Competent ${view.stats.competent ?? 0} · Not yet competent ${view.stats.not_yet_competent ?? 0}</div>
+      <div class="mode">${esc(view.label)}</div>
+      <table><thead><tr><th>#</th><th>Student</th>${head}${summaryCols}</tr></thead><tbody>${rows}</tbody></table>
+      <div class="note">${note}</div>
       <script>window.onload=function(){window.print()}<\/script></body></html>`);
     w.document.close();
   }
@@ -700,6 +738,7 @@ export default function TeacherAssessments() {
   }
 
   const marksLocked = marksModal?.submission?.status === 'submitted' || marksModal?.submission?.status === 'approved';
+  const reportView = summary ? buildReportView(summary, reportMode) : null;
 
   /* ── Marking progress: how many of the loaded students currently have
      a non-blank mark entered in marksData. Drives the progress ring at
@@ -1547,12 +1586,40 @@ export default function TeacherAssessments() {
               </div>
             </div>
 
+            {/* Report type: only the formative assessments, or the complete picture */}
+            <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', padding: '14px 24px 0' }}>
+              {[
+                { key: 'formative', title: 'Formative only', hint: 'All formative assessments, their average over the module weight, % and decision' },
+                { key: 'complete',  title: 'Complete',       hint: 'All formatives, the integrated and the comprehensive' },
+              ].map(o => {
+                const on = reportMode === o.key;
+                return (
+                  <button
+                    key={o.key} type="button" className="ta-btn" onClick={() => setReportMode(o.key)}
+                    style={{
+                      flex: '1 1 260px', textAlign: 'left', padding: '10px 14px', borderRadius: 12, cursor: 'pointer',
+                      border: `1.5px solid ${on ? T.blueBright : (dark ? '#333333' : '#e5e7eb')}`,
+                      background: on ? `${T.blueBright}18` : (dark ? '#171717' : '#f9fafb'),
+                    }}
+                  >
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 7, fontSize: 13, fontWeight: 800, color: on ? T.blueBright : (dark ? '#e2e8f0' : '#131313') }}>
+                      <span style={{ width: 14, height: 14, borderRadius: '50%', border: `2px solid ${on ? T.blueBright : (dark ? '#4a5568' : '#9ca3af')}`, display: 'inline-flex', alignItems: 'center', justifyContent: 'center' }}>
+                        {on && <span style={{ width: 6, height: 6, borderRadius: '50%', background: T.blueBright }} />}
+                      </span>
+                      {o.title}
+                    </div>
+                    <div style={{ fontSize: 11, marginTop: 3, color: dark ? '#7b839a' : '#6b7280', lineHeight: 1.4 }}>{o.hint}</div>
+                  </button>
+                );
+              })}
+            </div>
+
             <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', padding: '14px 24px 4px' }}>
               {[
-                { label: 'Assessments', val: summary.assessments.length, color: T.navy },
-                { label: 'Class average', val: summary.stats.class_average_pct != null ? summary.stats.class_average_pct + '%' : '—', color: T.blueBright },
-                { label: 'Competent', val: summary.stats.competent, color: T.green },
-                { label: 'Not yet competent', val: summary.stats.not_yet_competent, color: T.red },
+                { label: reportView.formativeOnly ? 'Formative assessments' : 'Assessments', val: reportView.assessments.length, color: T.navy },
+                { label: 'Class average', val: reportView.stats.class_average_pct != null ? reportView.stats.class_average_pct + '%' : '—', color: T.blueBright },
+                { label: 'Competent', val: reportView.stats.competent, color: T.green },
+                { label: 'Not yet competent', val: reportView.stats.not_yet_competent, color: T.red },
               ].map(c => (
                 <div key={c.label} style={{ padding: '10px 16px', borderRadius: 12, border: `1px solid ${dark ? '#262626' : '#e5e7eb'}`, background: dark ? '#171717' : '#f9fafb', minWidth: 120 }}>
                   <div className="ta-mono" style={{ fontSize: 20, fontWeight: 800, color: c.color, lineHeight: 1.1 }}>{c.val}</div>
@@ -1562,19 +1629,21 @@ export default function TeacherAssessments() {
             </div>
 
             <div style={{ padding: '10px 24px 4px', fontSize: 12, color: dark ? '#7b839a' : '#6b7280', lineHeight: 1.5 }}>
-              Every mark is converted to the module weight (mark ÷ maximum × {summary.course.total_marks}); assessments of the same type are averaged. Term % = (Formative + Comprehensive) ÷ (2 × {summary.course.total_marks}). Passing line {summary.stats.passing_line}%.
+              {reportView.formativeOnly
+                ? <>Every formative mark is converted to the module weight (mark ÷ maximum × {summary.course.total_marks}) and averaged. % = Formative avg ÷ {summary.course.total_marks}. Passing line {summary.stats.passing_line}%.</>
+                : <>Every mark is converted to the module weight (mark ÷ maximum × {summary.course.total_marks}); assessments of the same type are averaged. Term % = (Formative + Comprehensive) ÷ (2 × {summary.course.total_marks}). Passing line {summary.stats.passing_line}%.</>}
             </div>
 
             <div style={{ flex: 1, minHeight: 0, overflow: 'auto', padding: '10px 24px 22px' }}>
-              {summary.assessments.length === 0 ? (
-                <div style={{ textAlign: 'center', padding: '40px 0', color: dark ? '#7b839a' : '#6b7280', fontSize: 13 }}>No assessments created for this module in {summary.term} yet.</div>
+              {reportView.assessments.length === 0 ? (
+                <div style={{ textAlign: 'center', padding: '40px 0', color: dark ? '#7b839a' : '#6b7280', fontSize: 13 }}>No {reportView.formativeOnly ? 'formative ' : ''}assessments created for this module in {summary.term} yet.</div>
               ) : (
                 <div style={{ overflowX: 'auto', borderRadius: 12, border: `1px solid ${dark ? '#262626' : '#eef0f4'}` }}>
                   <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 12.5 }}>
                     <thead>
                       <tr>
                         {['#', 'Student'].map(h => <th key={h} style={{ padding: '9px 12px', textAlign: 'left', background: dark ? '#1f1f1f' : '#f9fafb', color: dark ? '#7b839a' : '#6b7280', fontSize: 11, fontWeight: 700, whiteSpace: 'nowrap', borderBottom: `1px solid ${dark ? '#262626' : '#e5e7eb'}` }}>{h}</th>)}
-                        {summary.assessments.map(a => {
+                        {reportView.assessments.map(a => {
                           const meta = ASSESSMENT_TYPES.find(t => t.key === a.type);
                           return (
                             <th key={a.id} title={a.title} style={{ padding: '9px 12px', textAlign: 'center', background: dark ? '#1f1f1f' : '#f9fafb', color: meta?.color || '#6b7280', fontSize: 11, fontWeight: 700, whiteSpace: 'nowrap', borderBottom: `1px solid ${dark ? '#262626' : '#e5e7eb'}` }}>
@@ -1582,7 +1651,10 @@ export default function TeacherAssessments() {
                             </th>
                           );
                         })}
-                        {[`Formative avg /${summary.course.total_marks}`, `Integrated avg /${summary.course.total_marks}`, `Comprehensive /${summary.course.total_marks}`, 'Term %', 'Decision'].map(h => (
+                        {(reportView.formativeOnly
+                          ? [`Formative avg /${summary.course.total_marks}`, '%', 'Decision']
+                          : [`Formative avg /${summary.course.total_marks}`, `Integrated avg /${summary.course.total_marks}`, `Comprehensive /${summary.course.total_marks}`, 'Term %', 'Decision']
+                        ).map(h => (
                           <th key={h} style={{ padding: '9px 12px', textAlign: 'center', background: dark ? '#1b2233' : '#eef4ff', color: dark ? '#9db4e8' : '#1e3a8a', fontSize: 11, fontWeight: 800, whiteSpace: 'nowrap', borderBottom: `1px solid ${dark ? '#262626' : '#e5e7eb'}` }}>{h}</th>
                         ))}
                       </tr>
@@ -1590,19 +1662,24 @@ export default function TeacherAssessments() {
                     <tbody>
                       {summary.students.map((st, i) => {
                         const fmt = (v) => (v == null ? '—' : String(Math.round(v * 100) / 100));
-                        const pc = st.result_pct;
+                        const pc = reportView.pctOf(st);
+                        const decision = reportView.decisionOf(st);
                         return (
                           <tr key={st.student_id} style={{ background: i % 2 === 0 ? 'transparent' : (dark ? '#ffffff04' : '#fafafa'), borderBottom: `1px solid ${dark ? '#262626' : '#f1f5f9'}` }}>
                             <td style={{ padding: '8px 12px', color: dark ? '#7b839a' : '#9ca3af' }}>{i + 1}</td>
                             <td style={{ padding: '8px 12px', fontWeight: 600, color: dark ? '#e2e8f0' : '#404040', whiteSpace: 'nowrap' }}>{st.name}</td>
-                            {summary.assessments.map(a => (
+                            {reportView.assessments.map(a => (
                               <td key={a.id} className="ta-mono" style={{ padding: '8px 12px', textAlign: 'center', color: dark ? '#cbd5e1' : '#404040' }}>{st.scores[a.id]?.marks ?? '—'}</td>
                             ))}
                             <td className="ta-mono" style={{ padding: '8px 12px', textAlign: 'center', fontWeight: 700, background: dark ? '#1b223322' : '#f5f9ff' }}>{fmt(st.fa_avg)}</td>
-                            <td className="ta-mono" style={{ padding: '8px 12px', textAlign: 'center', fontWeight: 700, background: dark ? '#1b223322' : '#f5f9ff' }}>{fmt(st.ia_avg)}</td>
-                            <td className="ta-mono" style={{ padding: '8px 12px', textAlign: 'center', fontWeight: 700, background: dark ? '#1b223322' : '#f5f9ff' }}>{fmt(st.ca)}</td>
+                            {!reportView.formativeOnly && (
+                              <>
+                                <td className="ta-mono" style={{ padding: '8px 12px', textAlign: 'center', fontWeight: 700, background: dark ? '#1b223322' : '#f5f9ff' }}>{fmt(st.ia_avg)}</td>
+                                <td className="ta-mono" style={{ padding: '8px 12px', textAlign: 'center', fontWeight: 700, background: dark ? '#1b223322' : '#f5f9ff' }}>{fmt(st.ca)}</td>
+                              </>
+                            )}
                             <td className="ta-mono" style={{ padding: '8px 12px', textAlign: 'center', fontWeight: 800, color: pc == null ? (dark ? '#7b839a' : '#9ca3af') : pctColor(pc), background: dark ? '#1b223322' : '#f5f9ff' }}>{pc == null ? '—' : pc + '%'}</td>
-                            <td style={{ padding: '8px 12px', textAlign: 'center', fontWeight: 800, color: st.decision === 'C' ? T.green : st.decision === 'NYC' ? T.red : (dark ? '#7b839a' : '#9ca3af'), background: dark ? '#1b223322' : '#f5f9ff' }}>{st.decision || '—'}</td>
+                            <td style={{ padding: '8px 12px', textAlign: 'center', fontWeight: 800, color: decision === 'C' ? T.green : decision === 'NYC' ? T.red : (dark ? '#7b839a' : '#9ca3af'), background: dark ? '#1b223322' : '#f5f9ff' }}>{decision || '—'}</td>
                           </tr>
                         );
                       })}
