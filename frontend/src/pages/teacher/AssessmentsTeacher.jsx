@@ -610,16 +610,21 @@ export default function TeacherAssessments() {
   }
 
   /* ── Delete assessment ──
-     Only safe to delete while nothing has actually been recorded against
-     it yet — once any mark is saved (even just as a draft, let alone
-     submitted/approved/rejected), deleting the assessment would silently
-     orphan that work. */
+     Only safe to delete while nothing is at stake: not while submitted or
+     approved, and not while any mark is still recorded. A REJECTED
+     assessment becomes deletable as soon as all its marks are cleared
+     (Marks → Clear All → Save Draft). */
   function hasRecordedMarks(a) {
-    return (a.marked_count || 0) > 0 || ['submitted', 'approved', 'rejected'].includes(a.submission_status);
+    return (a.marked_count || 0) > 0 || ['submitted', 'approved'].includes(a.submission_status);
   }
+  const deleteBlockedReason = (a) => (a.marked_count || 0) > 0
+    ? (a.submission_status === 'rejected'
+        ? 'Can\'t delete yet — clear all marks first (Marks → Clear All → Save Draft).'
+        : 'Can\'t delete — marks have already been recorded for this assessment.')
+    : 'Can\'t delete — this assessment has been submitted for review.';
   function confirmDelete(a) {
     if (hasRecordedMarks(a)) {
-      toast.error('Can\'t delete — marks have already been recorded for this assessment.');
+      toast.error(deleteBlockedReason(a));
       return;
     }
     openConfirm({
@@ -741,7 +746,7 @@ export default function TeacherAssessments() {
     setMarksSaving(true);
     try {
       const marks = Object.entries(marksData).map(([student_id, marks]) => ({
-        student_id, marks: marks === '' ? null : Number(marks),
+        student_id, marks: marks === '' ? null : Math.round(Number(marks)),
       }));
       await api.post('/assessment/teacher/assessments/' + marksModal.assessment._id + '/marks', { marks });
       toast.success('Marks saved as draft');
@@ -871,7 +876,7 @@ export default function TeacherAssessments() {
         setConfirmModal(prev => ({ ...prev, loading: true }));
         try {
           const marks = Object.entries(marksData).map(([student_id, marks]) => ({
-            student_id, marks: marks === '' ? null : Number(marks),
+            student_id, marks: marks === '' ? null : Math.round(Number(marks)),
           }));
           await api.post('/assessment/teacher/assessments/' + marksModal.assessment._id + '/submit', { marks });
           toast.success('Marks submitted for review');
@@ -1484,7 +1489,7 @@ export default function TeacherAssessments() {
                                   {hasRecordedMarks(a) ? (
                                     <button
                                       disabled
-                                      title="Can't delete — marks have already been recorded for this assessment"
+                                      title={deleteBlockedReason(a)}
                                       className="ta-icon-btn"
                                       style={{ display: 'flex', alignItems: 'center', gap: 5, padding: '6px 11px', borderRadius: 8, border: `1px solid ${dark ? '#333333' : '#e5e7eb'}`, background: dark ? '#1a1a1a' : '#f3f4f6', color: dark ? '#4a5568' : '#9ca3af', fontSize: 11, fontWeight: 600, cursor: 'not-allowed' }}
                                     >
@@ -2040,9 +2045,17 @@ export default function TeacherAssessments() {
                                 type="number"
                                 min={0}
                                 max={max}
+                                step={1}
                                 value={raw ?? ''}
                                 disabled={marksLocked}
                                 onChange={e => setMarksData(prev => ({ ...prev, [s.student_id]: e.target.value }))}
+                                onBlur={e => {
+                                  // Marks are whole numbers: .5 and above rounds up.
+                                  const v = e.target.value;
+                                  if (v === '' || Number.isNaN(Number(v))) return;
+                                  const rounded = String(Math.round(Number(v)));
+                                  if (rounded !== v) setMarksData(prev => ({ ...prev, [s.student_id]: rounded }));
+                                }}
                                 style={{
                                   width: 80, padding: '6px 10px', borderRadius: 8,
                                   border: `1px solid ${num != null && num > max ? T.red : (missing && !marksLocked ? T.amber : (dark ? '#333333' : '#d1d5db'))}`,

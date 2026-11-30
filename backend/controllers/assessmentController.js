@@ -51,6 +51,14 @@ function assessmentMax(assessment) {
   return assessment.max_marks || assessment.course_id?.total_marks || 100;
 }
 
+// Marks are recorded as whole numbers: a fraction of .5 or more rounds up
+// (82.5 -> 83, 82.4 -> 82). Blank / invalid stays null (= "not marked").
+function roundMark(v) {
+  if (v == null || v === '') return null;
+  const n = Number(v);
+  return Number.isFinite(n) ? Math.round(n) : null;
+}
+
 // Mean of a list of numbers, null when empty, rounded to 2 decimals.
 function meanOrNull(list) {
   const v = list.filter(x => x != null && !Number.isNaN(x));
@@ -1656,11 +1664,23 @@ exports.teacherDeleteAssessment = async (req, res) => {
     const assessment = await Assessment.findOne({ _id: req.params.id, teacher_id: req.user.id });
     if (!assessment) return res.status(404).json({ message: 'Assessment not found' });
 
-    // A teacher owns this assessment and may remove it at their own
-    // discretion — online quiz attempts/results are a separate concern from
-    // the Marks Recording feature (the `Mark` model), so neither recorded
-    // marks nor recorded attempts should block deletion here. Everything
-    // tied to the assessment is cascade-deleted along with it.
+    // Marks-recording assessments can only be removed while nothing is at
+    // stake: not while submitted/approved (the admin owns it then), and not
+    // while any mark is still recorded. A REJECTED assessment is deletable
+    // once the teacher has cleared every mark (Marks -> Clear All -> Save
+    // Draft). Online quizzes keep their previous behaviour — attempts are a
+    // separate concern and never block deletion.
+    // Everything tied to the assessment is cascade-deleted along with it.
+    if (assessment.mode !== 'quiz') {
+      const sub = await AssessmentSubmission.findOne({ assessment_id: req.params.id }).lean();
+      if (sub && (sub.status === 'submitted' || sub.status === 'approved')) {
+        return res.status(400).json({ message: `Can't delete — this assessment is ${sub.status}. Only draft or rejected assessments can be deleted.` });
+      }
+      const recorded = await Mark.countDocuments({ assessment_id: req.params.id, marks: { $ne: null } });
+      if (recorded > 0) {
+        return res.status(400).json({ message: 'Can\'t delete — marks are still recorded. Open Marks, click Clear All, Save Draft, then delete.' });
+      }
+    }
     await Assessment.deleteOne({ _id: req.params.id });
     await Mark.deleteMany({ assessment_id: req.params.id });
     await AssessmentSubmission.deleteOne({ assessment_id: req.params.id });
@@ -1710,7 +1730,7 @@ exports.teacherGetMarks = async (req, res) => {
         student_id: s._id,
         name: s.name,
         email: s.email,
-        marks: markMap[s._id.toString()]?.marks ?? null,
+        marks: roundMark(markMap[s._id.toString()]?.marks),
         mark_id: markMap[s._id.toString()]?._id ?? null,
       }))
       .sort((a, b) => (a.name || '').localeCompare(b.name || ''));
@@ -1763,7 +1783,7 @@ exports.teacherSaveMarks = async (req, res) => {
     const ops = marks.map(m => ({
       updateOne: {
         filter: { assessment_id: req.params.id, student_id: m.student_id },
-        update: { $set: { marks: m.marks, entered_by: req.user.id } },
+        update: { $set: { marks: roundMark(m.marks), entered_by: req.user.id } },
         upsert: true,
       },
     }));
@@ -2207,7 +2227,7 @@ exports.teacherUploadMarks = async (req, res) => {
       await Mark.bulkWrite(ops.map(m => ({
         updateOne: {
           filter: { assessment_id: req.params.id, student_id: m.student_id },
-          update: { $set: { marks: m.marks, entered_by: req.user.id } },
+          update: { $set: { marks: roundMark(m.marks), entered_by: req.user.id } },
           upsert: true,
         },
       })));
@@ -2283,7 +2303,7 @@ exports.teacherSubmitMarks = async (req, res) => {
       const ops = marks.map(m => ({
         updateOne: {
           filter: { assessment_id: req.params.id, student_id: m.student_id },
-          update: { $set: { marks: m.marks, entered_by: req.user.id } },
+          update: { $set: { marks: roundMark(m.marks), entered_by: req.user.id } },
           upsert: true,
         },
       }));
@@ -2416,11 +2436,11 @@ exports.adminViewSubmission = async (req, res) => {
 
     const result = students.map(s => {
       const m = markMap[s._id.toString()];
-      const marksVal = m?.marks ?? null;
+      const marksVal = roundMark(m?.marks);
       const max = assessment.max_marks;
       return {
         student_id: s._id, name: s.name, email: s.email,
-        marks: marksVal, approved_marks: m?.approved_marks ?? null, max_marks: max,
+        marks: marksVal, approved_marks: roundMark(m?.approved_marks), max_marks: max,
         percentage: marksVal != null ? Math.round((marksVal / max) * 100) : null,
         grade: marksVal != null ? getGrade(marksVal, max) : 'N/A',
       };
@@ -2454,7 +2474,7 @@ exports.adminApproveSubmission = async (req, res) => {
       return res.status(400).json({ message: 'This assessment has not been submitted for review.' });
 
     const marks = await Mark.find({ assessment_id: req.params.assessmentId });
-    await Promise.all(marks.map(m => { m.approved_marks = m.marks; return m.save(); }));
+    await Promise.all(marks.map(m => { m.marks = roundMark(m.marks); m.approved_marks = m.marks; return m.save(); }));
 
     submission.status      = 'approved';
     submission.reviewed_by = req.user.id;
@@ -2529,7 +2549,7 @@ exports.teacherMarksSummary = async (req, res) => {
 
     const marks = await Mark.find({ assessment_id: { $in: assessments.map(a => a._id) } }).lean();
     const markOf = {};
-    marks.forEach(m => { markOf[`${m.assessment_id}:${m.student_id}`] = m.marks; });
+    marks.forEach(m => { markOf[`${m.assessment_id}:${m.student_id}`] = roundMark(m.marks); });
 
     const mw = course.total_marks || 100;
     const students = (cls.students || [])

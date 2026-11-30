@@ -833,6 +833,7 @@ export default function AdminAssessments() {
   const [submissionCourseFilter,   setSubmissionCourseFilter]   = useState(''); // course/module id — truthy means the Module Assessment Modal is open
   const [submissionClassFilter,    setSubmissionClassFilter]    = useState('');
   const [submissionTypeFilter,     setSubmissionTypeFilter]     = useState(''); // FA / IA / CA — the active tab inside the Module Assessment Modal
+  const [submissionAssessmentId,    setSubmissionAssessmentId]   = useState(''); // which assessment of that type is open (a type can hold several, e.g. Formative 1, 2, 3)
   const [submissionYearFilter,     setSubmissionYearFilter]     = useState(''); // Academic year scope, selected via the header card
   const [submissionTermFilter,     setSubmissionTermFilter]     = useState(''); // Term scope ('' = all terms of the selected year), selected via the header card
   const [viewingSubmission,        setViewingSubmission]        = useState(null);
@@ -1557,7 +1558,18 @@ export default function AdminAssessments() {
     const list = submissionsForModuleType(courseId, teacherId, type);
     if (list.length === 0) return null;
     if (list.length === 1) return list[0];
-    return [...list].sort((a, b) => (TERM_RANK[b.term] || 0) - (TERM_RANK[a.term] || 0))[0];
+    // The one the admin picked (several assessments of one type are allowed).
+    const chosen = submissionAssessmentId && list.find(a => idStr(a._id || a.id) === idStr(submissionAssessmentId));
+    if (chosen) return chosen;
+    // Default: whatever is waiting for review first, then latest term, then newest.
+    return [...list].sort((a, b) => {
+      const pa = a.submission_status === 'submitted' ? 1 : 0;
+      const pb = b.submission_status === 'submitted' ? 1 : 0;
+      if (pa !== pb) return pb - pa;
+      const tr = (TERM_RANK[b.term] || 0) - (TERM_RANK[a.term] || 0);
+      if (tr) return tr;
+      return new Date(b.created_at || 0) - new Date(a.created_at || 0);
+    })[0];
   }
 
   /* Opens the Module Assessment Modal for a given course, defaulting to its
@@ -1568,6 +1580,7 @@ export default function AdminAssessments() {
     setSubmissionCourseFilter(courseId);
     const firstType = visibleAssessmentTypes[0]?.key || 'FA';
     setSubmissionTypeFilter(firstType);
+    setSubmissionAssessmentId('');
     visibleAssessmentTypes.forEach(t => {
       if (t.key === firstType) return; // that one's about to fetch normally
       const primary = primarySubmissionFor(courseId, submissionTeacherFilter, t.key);
@@ -1577,6 +1590,7 @@ export default function AdminAssessments() {
   function closeModuleModal() {
     setSubmissionCourseFilter('');
     setSubmissionTypeFilter('');
+    setSubmissionAssessmentId('');
     setViewingSubmission(null);
   }
 
@@ -1599,7 +1613,7 @@ export default function AdminAssessments() {
       setViewingSubmission(null);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [submissionCourseFilter, submissionTeacherFilter, submissionTypeFilter, submissions]);
+  }, [submissionCourseFilter, submissionTeacherFilter, submissionTypeFilter, submissionAssessmentId, submissions]);
 
   /* ── Helper: resolve class names for a course (multi or single) ── */
   function getCourseClassNames(c) {
@@ -2757,7 +2771,14 @@ export default function AdminAssessments() {
             const activeTypeMeta = ASSESSMENT_TYPES.find(t => t.key === activeType) || modalTabs[0];
             const matches = submissionsForModuleType(submissionCourseFilter, submissionTeacherFilter, activeType);
             const primary = primarySubmissionFor(submissionCourseFilter, submissionTeacherFilter, activeType);
-            const extraCount = Math.max(0, matches.length - 1);
+            // Every assessment of this type, oldest first (Formative, Formative 2, …)
+            const pickList = [...matches].sort((a, b) => new Date(a.created_at || 0) - new Date(b.created_at || 0));
+            const pickStatus = {
+              draft:     { label: 'Draft',    color: '#9ca3af' },
+              submitted: { label: 'Pending',  color: '#f59e0b' },
+              approved:  { label: 'Approved', color: '#10b981' },
+              rejected:  { label: 'Rejected', color: '#ef4444' },
+            };
 
             return (
               <div onClick={e => { if (e.target === e.currentTarget) closeModuleModal(); }} style={{ position: 'fixed', inset: 0, zIndex: 9999, background: 'rgba(0,0,0,0.65)', backdropFilter: 'blur(8px)', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 20 }}>
@@ -2792,7 +2813,7 @@ export default function AdminAssessments() {
                         return (
                           <button
                             key={t.key}
-                            onClick={() => setSubmissionTypeFilter(t.key)}
+                            onClick={() => { setSubmissionTypeFilter(t.key); setSubmissionAssessmentId(''); }}
                             style={{
                               display: 'flex', alignItems: 'center', gap: 7, padding: '9px 16px', border: 'none',
                               borderRadius: '10px 10px 0 0', background: isActive ? (dark ? '#1d2235' : '#f8f9fd') : 'transparent',
@@ -2802,7 +2823,9 @@ export default function AdminAssessments() {
                             }}
                           >
                             {t.label}
-                            <span style={{ width: 6, height: 6, borderRadius: '50%', background: tMatches.length ? t.color : (dark ? '#333333' : '#e5e7eb'), display: 'inline-block' }} />
+                            {tMatches.length > 1
+                              ? <span style={{ fontSize: 10, fontWeight: 800, minWidth: 18, height: 18, padding: '0 5px', borderRadius: 9, background: t.color + '22', color: t.color, display: 'inline-flex', alignItems: 'center', justifyContent: 'center' }}>{tMatches.length}</span>
+                              : <span style={{ width: 6, height: 6, borderRadius: '50%', background: tMatches.length ? t.color : (dark ? '#333333' : '#e5e7eb'), display: 'inline-block' }} />}
                           </button>
                         );
                       })}
@@ -2811,6 +2834,44 @@ export default function AdminAssessments() {
 
                   {/* Tab content */}
                   <div style={{ padding: '22px 26px 26px' }}>
+                    {/* Several assessments of one type (e.g. Formative 1, 2, 3):
+                        pick which one to view / approve / reject. */}
+                    {pickList.length > 1 && (
+                      <div style={{ marginBottom: 18 }}>
+                        <p style={{ margin: '0 0 8px', fontSize: 11, fontWeight: 800, letterSpacing: 0.4, textTransform: 'uppercase', color: dark ? '#7b839a' : '#9ca3af' }}>
+                          {pickList.length} {activeTypeMeta?.label || 'assessment'}s submitted — choose one
+                        </p>
+                        <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+                          {pickList.map(a => {
+                            const aid = a._id || a.id;
+                            const st = pickStatus[a.submission_status] || pickStatus.draft;
+                            const isSel = idStr(aid) === idStr(primary?._id || primary?.id);
+                            return (
+                              <button
+                                key={aid}
+                                type="button"
+                                onClick={() => setSubmissionAssessmentId(aid)}
+                                onMouseEnter={() => prefetchSubmission(aid)}
+                                style={{
+                                  display: 'flex', flexDirection: 'column', alignItems: 'flex-start', gap: 4, textAlign: 'left',
+                                  padding: '9px 13px', borderRadius: 12, cursor: 'pointer', minWidth: 150,
+                                  border: `1.5px solid ${isSel ? (activeTypeMeta?.color || '#c2410c') : (dark ? '#333333' : '#e5e7eb')}`,
+                                  background: isSel ? (activeTypeMeta?.color || '#c2410c') + '14' : (dark ? '#1f1f1f' : '#f9fafb'),
+                                }}
+                              >
+                                <span style={{ fontSize: 12.5, fontWeight: 800, color: dark ? '#e8ecf4' : '#131313' }}>{a.title || activeTypeMeta?.label}</span>
+                                <span style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 10.5, fontWeight: 600, color: dark ? '#7b839a' : '#6b7280' }}>
+                                  {a.term}{a.max_marks ? ` · out of ${a.max_marks}` : ''}
+                                </span>
+                                <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5, fontSize: 10, fontWeight: 800, color: st.color }}>
+                                  <span style={{ width: 6, height: 6, borderRadius: '50%', background: st.color }} /> {st.label}
+                                </span>
+                              </button>
+                            );
+                          })}
+                        </div>
+                      </div>
+                    )}
                     {matches.length === 0 ? (
                       <div style={{ textAlign: 'center', padding: '48px 20px' }}>
                         <div style={{ width: 60, height: 60, borderRadius: 18, background: (activeTypeMeta?.color || '#f59e0b') + '18', display: 'flex', alignItems: 'center', justifyContent: 'center', margin: '0 auto 16px' }}>
@@ -2838,7 +2899,7 @@ export default function AdminAssessments() {
                         <>
                           <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, flexWrap: 'wrap' }}>
                             <p style={{ margin: 0, fontSize: 13.5, fontWeight: 600, color: dark ? '#c4c9d4' : '#404040' }}>
-                              View and manage the assessment submitted by the teacher.
+                              {viewingSubmission.assessment?.title && <strong>{viewingSubmission.assessment.title} · </strong>}View and manage the assessment submitted by the teacher.
                             </p>
                             <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5, fontSize: 11.5, fontWeight: 700, padding: '5px 12px', borderRadius: 8, background: statusInfo.color + '18', color: statusInfo.color, border: `1px solid ${statusInfo.color}40`, flexShrink: 0 }}>
                               <StatusIcon size={12} /> {statusInfo.label}
@@ -2906,12 +2967,6 @@ export default function AdminAssessments() {
                               </tbody>
                             </table>
                           </div>
-
-                          {extraCount > 0 && (
-                            <p style={{ margin: '10px 2px 0', fontSize: 11.5, color: dark ? '#7b839a' : '#9ca3af' }}>
-                              Showing the {primary.term} submission — {extraCount} other term{extraCount !== 1 ? 's' : ''} also {extraCount !== 1 ? 'have' : 'has'} a {activeTypeMeta?.label} on record for this module.
-                            </p>
-                          )}
 
                           {(viewingSubmission.submission?.status === 'submitted' || viewingSubmission.submission?.status === 'approved') && (
                             <div style={{ display: 'flex', gap: 12, marginTop: 22 }}>
