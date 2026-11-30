@@ -1363,7 +1363,13 @@ exports.teacherGetAssessments = async (req, res) => {
       if (classId) {
         const cls = await Class.findById(classId, 'students').lean();
         studentCount = cls?.students?.length || 0;
-        markedCount  = await Mark.countDocuments({ assessment_id: a._id, marks: { $ne: null } });
+        // Only count marks of students who are CURRENTLY in the class — the
+        // marks sheet lists nobody else, so a leftover mark of a student who
+        // has since left the class could never be seen or cleared, and would
+        // keep the assessment undeletable.
+        markedCount  = await Mark.countDocuments({
+          assessment_id: a._id, marks: { $ne: null }, student_id: { $in: cls?.students || [] },
+        });
       }
 
       const sub = subMap[a._id.toString()];
@@ -1676,7 +1682,10 @@ exports.teacherDeleteAssessment = async (req, res) => {
       if (sub && (sub.status === 'submitted' || sub.status === 'approved')) {
         return res.status(400).json({ message: `Can't delete — this assessment is ${sub.status}. Only draft or rejected assessments can be deleted.` });
       }
-      const recorded = await Mark.countDocuments({ assessment_id: req.params.id, marks: { $ne: null } });
+      const cls = await Class.findById(assessment.class_id, 'students').lean();
+      const recorded = await Mark.countDocuments({
+        assessment_id: req.params.id, marks: { $ne: null }, student_id: { $in: cls?.students || [] },
+      });
       if (recorded > 0) {
         return res.status(400).json({ message: 'Can\'t delete — marks are still recorded. Open Marks, click Clear All, Save Draft, then delete.' });
       }
@@ -2318,8 +2327,9 @@ exports.teacherSubmitMarks = async (req, res) => {
     const totalStudents = cls?.students?.length || 0;
 
     if (totalStudents > 0) {
+      const rosterIds = new Set((cls?.students || []).map(String));
       const allMarks = await Mark.find({ assessment_id: req.params.id }).lean();
-      const recordedCount = allMarks.filter(m => m.marks != null).length;
+      const recordedCount = allMarks.filter(m => m.marks != null && rosterIds.has(String(m.student_id))).length;
       if (recordedCount < totalStudents) {
         return res.status(400).json({
           message: `Cannot submit — ${totalStudents - recordedCount} of ${totalStudents} student(s) still need marks recorded before this assessment can be submitted for review.`,
@@ -2567,6 +2577,8 @@ exports.teacherMarksSummary = async (req, res) => {
         const FA = meanOrNull(scaled.FA);
         const IA = meanOrNull(scaled.IA);
         const CA = meanOrNull(scaled.CA);
+        // Formative-only view: average of all formatives over the module weight.
+        const fa_pct = FA != null && mw ? Math.min(Math.round((FA * 100) / mw * 10) / 10, 100) : null;
         let result_pct = null;
         if (FA != null || CA != null) result_pct = Math.min(Math.round((((FA || 0) + (CA || 0)) * 100) / (mw * 2) * 10) / 10, 100);
         else if (IA != null) result_pct = Math.min(Math.round((IA * 100) / mw * 10) / 10, 100);
@@ -2575,11 +2587,14 @@ exports.teacherMarksSummary = async (req, res) => {
           fa_avg: FA, ia_avg: IA, ca: CA,
           result_pct,
           decision: computeDecision(result_pct, course.category),
+          fa_pct,
+          fa_decision: computeDecision(fa_pct, course.category),
         };
       })
       .sort((a, b) => (a.name || '').localeCompare(b.name || ''));
 
     const recorded = students.filter(s => s.result_pct != null);
+    const faRecorded = students.filter(s => s.fa_pct != null);
     res.json({
       course: { id: course._id, name: course.name, code: course.code, total_marks: mw, category: course.category },
       class: { id: cls._id, name: cls.name },
@@ -2596,6 +2611,11 @@ exports.teacherMarksSummary = async (req, res) => {
         competent: students.filter(s => s.decision === 'C').length,
         not_yet_competent: students.filter(s => s.decision === 'NYC').length,
         passing_line: passingLineForCategory(course.category),
+        // Same figures for the "Formative only" report mode.
+        fa_recorded_count: faRecorded.length,
+        fa_class_average_pct: faRecorded.length ? Math.round(faRecorded.reduce((n, s) => n + s.fa_pct, 0) / faRecorded.length * 10) / 10 : null,
+        fa_competent: students.filter(s => s.fa_decision === 'C').length,
+        fa_not_yet_competent: students.filter(s => s.fa_decision === 'NYC').length,
       },
     });
   } catch (err) { res.status(500).json({ message: err.message }); }
