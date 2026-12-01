@@ -6,100 +6,78 @@ const { createInAppNotification, getStudentEmails, getTeacherEmail } = require('
 const { buildDownloadFilename, streamWithFilename } = require('../utils/downloadFilename');
 const { getAccessibleClassIds, getOtherAccessibleClasses } = require('../utils/classAccess');
 
+// "note" is the default: documents uploaded before categories existed have no
+// `category` field at all, so a "note" filter must also match those.
+const normaliseCategory = (c) => (c === 'assessment' ? 'assessment' : 'note');
+const categoryFilter = (c) => {
+  if (c === 'assessment') return { category: 'assessment' };
+  if (c === 'note') return { category: { $ne: 'assessment' } };
+  return {}; // no category asked for -> everything (keeps older callers working)
+};
+
 const getDocuments = async (req, res) => {
   try {
-    const { search = '', page = 1, limit = 10, classId, courseId } = req.query;
+    const { search = '', page = 1, limit = 10, classId, courseId, category } = req.query;
     const skip = (page - 1) * limit;
     const userId = new mongoose.Types.ObjectId(req.session.user.id);
     const role = req.session.user.role;
     const searchRegex = new RegExp(search, 'i');
 
-    // Build courseId / classId filter fragment shared by all roles
-    const scopeFilter = {};
-    if (classId)  scopeFilter.class_id  = new mongoose.Types.ObjectId(classId);
-    if (courseId) scopeFilter.course_id = new mongoose.Types.ObjectId(courseId);
+    // Scope = WHICH documents this user may see (role / class / module),
+    // before search and category are applied.
+    const scope = {};
+    if (classId)  scope.class_id  = new mongoose.Types.ObjectId(classId);
+    if (courseId) scope.course_id = new mongoose.Types.ObjectId(courseId);
 
     if (role === 'teacher') {
-      const filter = {
-        teacher_id: userId,
-        $or: [{ title: searchRegex }, { description: searchRegex }],
-        ...scopeFilter,
-      };
-      const [docs, total] = await Promise.all([
-        Document.find(filter).sort({ created_at: -1 }).skip(skip).limit(parseInt(limit))
-          .populate('class_id', 'name').populate('course_id', 'name code category').lean(),
-        Document.countDocuments(filter),
-      ]);
-      return res.json({
-        documents: docs.map(d => ({
-          ...d, id: d._id,
-          class_name: d.class_id?.name,
-          course_name: d.course_id?.name,
-          course_code: d.course_id?.code,
-          course_category: d.course_id?.category,
-          file_url: d.file_url,
-        })),
-        total, page: parseInt(page), limit: parseInt(limit),
-      });
-    }
-
-    // Admin: all documents
-    if (role === 'admin') {
-      const filter = {
-        $or: [{ title: searchRegex }, { description: searchRegex }],
-        ...scopeFilter,
-      };
-      const [docs, total] = await Promise.all([
-        Document.find(filter).sort({ created_at: -1 }).skip(skip).limit(parseInt(limit))
-          .populate('class_id', 'name').populate('teacher_id', 'name')
-          .populate('course_id', 'name code category').lean(),
-        Document.countDocuments(filter),
-      ]);
-      return res.json({
-        documents: docs.map(d => ({
-          ...d, id: d._id,
-          class_name: d.class_id?.name,
-          teacher_name: d.teacher_id?.name,
-          course_name: d.course_id?.name,
-          course_code: d.course_id?.code,
-          course_category: d.course_id?.category,
-          file_url: d.file_url,
-        })),
-        total, page: parseInt(page), limit: parseInt(limit),
-      });
-    }
-
-    // Student: by default, only docs from the student's OWN class(es). An
-    // explicit `classId` lets them deliberately browse a lower-level class
-    // of the same trade instead (the "View other contents" picker on the
-    // frontend) — validated against getAccessibleClassIds so a student
-    // can't just pass an arbitrary id.
-    let targetClassIds;
-    if (classId) {
-      const accessibleIds = await getAccessibleClassIds(userId);
-      if (!accessibleIds.includes(String(classId))) {
-        return res.status(403).json({ message: 'You do not have access to that class.' });
+      scope.teacher_id = userId;
+    } else if (role === 'student') {
+      // Student: by default, only docs from the student's OWN class(es). An
+      // explicit `classId` lets them deliberately browse a lower-level class
+      // of the same trade instead (the "View other contents" picker on the
+      // frontend) — validated against getAccessibleClassIds so a student
+      // can't just pass an arbitrary id.
+      let targetClassIds;
+      if (classId) {
+        const accessibleIds = await getAccessibleClassIds(userId);
+        if (!accessibleIds.includes(String(classId))) {
+          return res.status(403).json({ message: 'You do not have access to that class.' });
+        }
+        targetClassIds = [new mongoose.Types.ObjectId(classId)];
+      } else {
+        const myClasses = await Class.find({ students: userId }, '_id').lean();
+        targetClassIds = myClasses.map(c => c._id);
       }
-      targetClassIds = [new mongoose.Types.ObjectId(classId)];
-    } else {
-      const myClasses = await Class.find({ students: userId }, '_id').lean();
-      targetClassIds = myClasses.map(c => c._id);
+      scope.class_id = { $in: targetClassIds };
     }
+    // Admin: all documents (scope stays as built from classId / courseId).
 
     const filter = {
-      class_id: { $in: targetClassIds },
+      ...scope,
       $or: [{ title: searchRegex }, { description: searchRegex }],
-      ...(courseId ? { course_id: new mongoose.Types.ObjectId(courseId) } : {}),
+      ...categoryFilter(category),
     };
-    const [docs, total] = await Promise.all([
+
+    const [docs, total, countRows] = await Promise.all([
       Document.find(filter).sort({ created_at: -1 }).skip(skip).limit(parseInt(limit))
         .populate('class_id', 'name').populate('teacher_id', 'name')
         .populate('course_id', 'name code category').lean(),
       Document.countDocuments(filter),
+      // Per-category totals for the whole scope (ignores search/category) —
+      // drives the count badges on the Notes / Assessment material tabs.
+      Document.aggregate([
+        { $match: scope },
+        { $group: { _id: { $cond: [{ $eq: ['$category', 'assessment'] }, 'assessment', 'note'] }, n: { $sum: 1 } } },
+      ]),
     ]);
+
+    const counts = { note: 0, assessment: 0 };
+    countRows.forEach(r => { counts[r._id] = r.n; });
+
     res.json({
       documents: docs.map(d => ({
         ...d, id: d._id,
+        category: normaliseCategory(d.category),
         class_name: d.class_id?.name,
         teacher_name: d.teacher_id?.name,
         course_name: d.course_id?.name,
@@ -107,7 +85,7 @@ const getDocuments = async (req, res) => {
         course_category: d.course_id?.category,
         file_url: d.file_url,
       })),
-      total, page: parseInt(page), limit: parseInt(limit),
+      total, counts, page: parseInt(page), limit: parseInt(limit),
     });
   } catch (err) { res.status(500).json({ message: err.message }); }
 };
@@ -116,6 +94,8 @@ const uploadDocument = async (req, res) => {
   try {
     if (!req.file) return res.status(400).json({ message: 'No file uploaded' });
     const { title, description, classId, courseId } = req.body;
+    const category = normaliseCategory(req.body.category);
+    const isAssessment = category === 'assessment';
     if (!title) return res.status(400).json({ message: 'Title is required' });
     // A teacher may post a note into a class either because they're the
     // class teacher / a co-teacher of the WHOLE class, OR because they're
@@ -143,6 +123,7 @@ const uploadDocument = async (req, res) => {
     const doc = await Document.create({
       title, description, class_id: classId || null,
       course_id: courseId || null,
+      category,
       teacher_id: req.session.user.id,
       filename: req.file.filename,
       original_name: req.file.originalname,
@@ -164,12 +145,12 @@ const uploadDocument = async (req, res) => {
         className = cls?.name || null;
       }
       await createInAppNotification({
-        title: 'New Document: ' + title,
-        message: (teacher?.name || 'Your teacher') + ' shared "' + title + '"' + (className ? ' in ' + className : '') + '.',
+        title: (isAssessment ? 'New Assessment Material: ' : 'New Document: ') + title,
+        message: (teacher?.name || 'Your teacher') + ' shared ' + (isAssessment ? 'assessment material ' : '') + '"' + title + '"' + (className ? ' in ' + className : '') + '.',
         type: 'info',
         classId: classId || null,
         teacherId: req.session.user.id,
-        linkType: 'document',
+        linkType: isAssessment ? 'assessment_material' : 'document',
         linkId: doc._id,
         courseId: courseId || null,
       });
@@ -178,20 +159,24 @@ const uploadDocument = async (req, res) => {
           studentEmails, teacherEmail,
           documentTitle: title, className,
           teacherName: teacher?.name || 'Your teacher',
-          description,
+          description, category,
         }).catch(err => console.error('Email error:', err.message));
       }
     } catch (err) { console.error('Notification error (document):', err.message); }
-    res.status(201).json({ message: 'Document uploaded', id: doc._id });
+    res.status(201).json({ message: isAssessment ? 'Assessment material uploaded' : 'Document uploaded', id: doc._id });
   } catch (err) { res.status(500).json({ message: err.message }); }
 };
 
 const updateDocument = async (req, res) => {
   try {
-    const { title, description, classId, courseId } = req.body;
+    const { title, description, classId, courseId, category } = req.body;
+    const update = { title, description, class_id: classId || null, course_id: courseId || null };
+    // Only touch the category when the caller sent one, so older clients that
+    // edit title/description don't silently reset it.
+    if (category !== undefined) update.category = normaliseCategory(category);
     const result = await Document.findOneAndUpdate(
       { _id: req.params.id, teacher_id: req.session.user.id },
-      { title, description, class_id: classId || null, course_id: courseId || null }
+      update
     );
     if (!result) return res.status(404).json({ message: 'Document not found' });
     res.json({ message: 'Document updated' });

@@ -25,7 +25,7 @@ const TYPE_META = {
 function guessIcon(n) {
   const t = (n.title + ' ' + n.message).toLowerCase();
   if (t.includes('assignment') || t.includes('submission')) return ClipboardList;
-  if (t.includes('document') || t.includes('notes'))        return FileText;
+  if (t.includes('document') || t.includes('notes') || t.includes('assessment material')) return FileText;
   if (t.includes('announcement'))                            return Megaphone;
   return (TYPE_META[n.type] || TYPE_META.info).icon;
 }
@@ -48,6 +48,7 @@ function resolveNotificationPath(n, role) {
 
   switch (n.link_type) {
     case 'document':     return `${base}/documents${qs()}`;
+    case 'assessment_material': return `${base}/documents${qs({ tab: 'assessment' })}`;
     case 'assignment':    return `${base}/assignments${qs()}`;
     case 'announcement':  return `${base}/announcements${qs()}`;
     case 'group':          return `${base}/groups`;

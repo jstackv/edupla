@@ -165,6 +165,11 @@ const documentSchema = new mongoose.Schema(
     },
     download_count: { type: Number, default: 0 },
     file_url: { type: String, default: null },
+    // "note" = ordinary study notes; "assessment" = assessment material
+    // (assessments given to students, marking schemes / answers, model
+    // questions...). Documents created before this field existed have no
+    // category and are treated as "note" everywhere (see documentController).
+    category: { type: String, enum: ["note", "assessment"], default: "note" },
   },
   { timestamps: { createdAt: "created_at", updatedAt: "updated_at" } },
 );
@@ -172,6 +177,7 @@ const documentSchema = new mongoose.Schema(
 // feed — both filter/sort on these fields on every page load.
 documentSchema.index({ teacher_id: 1, created_at: -1 });
 documentSchema.index({ class_id: 1, created_at: -1 });
+documentSchema.index({ course_id: 1, category: 1, created_at: -1 });
 
 // One uploaded file. Used for teacher attachments on a task and for the files
 // a student hands in. The legacy single-file fields (filename / original_name /
@@ -347,6 +353,7 @@ const notificationSchema = new mongoose.Schema(
         "group",
         "teacher_dm",
         "assessment",
+        "assessment_material",
         null,
       ],
       default: null,

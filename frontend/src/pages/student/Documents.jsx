@@ -5,12 +5,13 @@ import toast from 'react-hot-toast';
 import Pagination from '../../components/common/Pagination';
 import FileViewer, { downloadFile } from '../../components/common/FileViewer';
 import Modal from '../../components/common/Modal';
+import MaterialTabs from '../../components/common/MaterialTabs';
 import { Hero, HeroButton, StatTile, SelectCard, SectionLabel, EmptyPanel, Loader, brandWith, workspaceStyle } from '../../components/common/WorkspaceUI';
 import {
   Search, FileText, Download, Eye, BookOpen, ChevronRight,
   ArrowLeft, Inbox, X, Grid3X3, List, Filter, Clock,
   SortAsc, SortDesc, Layers, Tag, User, FolderOpen,
-  Sparkles, GraduationCap, Award, Check, History,
+  Sparkles, GraduationCap, Award, Check, History, ClipboardCheck,
 } from 'lucide-react';
 
 /* ── Helpers ── */
@@ -425,7 +426,7 @@ function ClassPickerCard({ cls, index, onSelect }) {
         position: 'relative', display: 'flex', alignItems: 'center', gap: 5, marginTop: 12,
         fontSize: 11.5, fontWeight: 700, color,
       }}>
-        Browse notes <ChevronRight style={{ width: 13, height: 13 }} />
+        Browse materials <ChevronRight style={{ width: 13, height: 13 }} />
       </div>
     </button>
   );
@@ -435,7 +436,7 @@ function ClassPickerModal({ isOpen, onClose, classes, loading, onSelect, current
   return (
     <Modal isOpen={isOpen} onClose={onClose} title="View Previous" icon={History} accent="#c2410c" accent2="#ea580c" size="lg">
       <p style={{ fontSize: 12.5, color: 'var(--text-secondary)', marginBottom: 16, lineHeight: 1.5 }}>
-        As a <strong>{currentClassName}</strong> student, you can also browse notes shared with earlier levels of your trade — pick a class below.
+        As a <strong>{currentClassName}</strong> student, you can also browse notes and assessment material shared with earlier levels of your trade — pick a class below.
       </p>
       {loading ? <Spinner /> : classes.length === 0 ? (
         <EmptyState icon={Inbox} title="Nothing else to browse"
@@ -459,6 +460,8 @@ export default function StudentDocuments() {
   const [modules, setModules] = useState([]);
   const [loadingModules, setLoadingModules] = useState(true);
   const [studentClass, setStudentClass] = useState(null);
+  const [tab, setTab] = useState(searchParams.get('tab') === 'assessment' ? 'assessment' : 'note'); // 'note' | 'assessment'
+  const [counts, setCounts] = useState({ note: 0, assessment: 0 });
   const [documents, setDocuments] = useState([]);
   const [total, setTotal] = useState(0);
   const [page, setPage] = useState(1);
@@ -566,6 +569,7 @@ export default function StudentDocuments() {
       const params = { page, limit: 24 };
       if (search) params.search = search;
       params.courseId = selectedModule._id;
+      params.category = tab;
       // Explicit classId only when browsing another (lower-level) class —
       // otherwise the backend defaults to the student's own class.
       if (viewingClass) params.classId = viewingClass.id;
@@ -573,11 +577,13 @@ export default function StudentDocuments() {
       const docs = res.data.documents || [];
       setDocuments(docs);
       setTotal(res.data.total || docs.length);
-      // update count for this module
-      setDocCounts(prev => ({ ...prev, [selectedModule._id]: res.data.total || docs.length }));
-    } catch { toast.error('Failed to load notes'); }
+      // per-category totals for this module (drive the tab badges + module cards)
+      const c = res.data.counts || { note: 0, assessment: 0 };
+      setCounts(c);
+      setDocCounts(prev => ({ ...prev, [selectedModule._id]: c }));
+    } catch { toast.error('Failed to load materials'); }
     finally { setLoading(false); }
-  }, [view, search, page, selectedModule, viewingClass]);
+  }, [view, search, page, selectedModule, viewingClass, tab]);
 
   useEffect(() => { fetchDocs(); }, [fetchDocs]);
 
@@ -592,6 +598,7 @@ export default function StudentDocuments() {
       next.delete('highlight');
       next.delete('courseId');
       next.delete('classId');
+      next.delete('tab');
       setSearchParams(next, { replace: true });
     }, 3500);
     return () => clearTimeout(t);
@@ -608,6 +615,7 @@ export default function StudentDocuments() {
 
   const handlePreview = (doc) => { markSeen(doc.id); setViewingFile(doc); };
   const handleDownload = (doc) => downloadFile(doc);
+  const switchTab = (key) => { setTab(key); setPage(1); setSearch(''); setFilterType('all'); setDocuments([]); };
   const openModule = (mod) => { setSelectedModule(mod); setSearch(''); setPage(1); setDocuments([]); setView('docs'); };
 
   /* Sort + filter docs */
@@ -671,7 +679,7 @@ export default function StudentDocuments() {
           }}>
             <Sparkles style={{ width: 15, height: 15, color: '#c2410c', flexShrink: 0 }} />
             <p style={{ fontSize: 12.5, color: 'var(--text-primary)', flex: 1, minWidth: 160 }}>
-              Browsing notes for <strong>{viewingClass.name}</strong> {viewingClass.level ? `(${viewingClass.level})` : ''} — not your own class.
+              Browsing materials for <strong>{viewingClass.name}</strong> {viewingClass.level ? `(${viewingClass.level})` : ''} — not your own class.
             </p>
             <button onClick={backToMyClass} style={{
               display: 'flex', alignItems: 'center', gap: 6, padding: '7px 13px',
@@ -684,15 +692,16 @@ export default function StudentDocuments() {
         )}
 
         <Hero tone={studyTone} eyebrow="Student workspace" title="Study Material"
-          subtitle={activeClass ? `${activeClass.name} — notes shared by your teachers` : 'Notes shared by your teachers'}
+          subtitle={activeClass ? `${activeClass.name} — notes and assessment material shared by your teachers` : 'Notes and assessment material shared by your teachers'}
           trail={['Study Material', activeClass?.name].filter(Boolean)}
           actions={!viewingClass && otherClasses.length > 0 && (
             <HeroButton primary icon={History} onClick={() => setShowPicker(true)}>View Previous</HeroButton>
           )}>
-          <div className="grid grid-cols-2 md:grid-cols-3 gap-3 mt-5">
+          <div className="grid grid-cols-2 md:grid-cols-4 gap-3 mt-5">
             <StatTile icon={GraduationCap} label={viewingClass ? 'Class (browsing)' : 'Your class'} value={activeClass?.name || '—'} />
             <StatTile icon={BookOpen} label="Modules" value={modules.length} />
-            <StatTile icon={FileText} label="Notes available" value={Object.keys(docCounts).length ? Object.values(docCounts).reduce((n, c) => n + (Number(c) || 0), 0) : '—'} />
+            <StatTile icon={FileText} label="Notes available" value={Object.keys(docCounts).length ? Object.values(docCounts).reduce((n, c) => n + (Number(c?.note) || 0), 0) : '—'} />
+            <StatTile icon={ClipboardCheck} label="Assessment material" value={Object.keys(docCounts).length ? Object.values(docCounts).reduce((n, c) => n + (Number(c?.assessment) || 0), 0) : '—'} />
           </div>
         </Hero>
 
@@ -721,13 +730,13 @@ export default function StudentDocuments() {
                     </div>
                     <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                       {mods.map(mod => {
-                        const n = docCounts[mod._id];
+                        const n = docCounts[mod._id]; // { note, assessment } once the module has been opened
                         return (
                           <SelectCard key={mod._id} tone={studyTone}
                             lead={(mod.code || mod.name || '').slice(0, 3).toUpperCase()}
                             title={mod.name}
                             desc={mod.teacher_id?.name ? `Teacher: ${mod.teacher_id.name}` : undefined}
-                            chips={[mod.code, n !== undefined ? `${n} ${n === 1 ? 'note' : 'notes'}` : null].filter(Boolean)}
+                            chips={[mod.code, n ? `${n.note} ${n.note === 1 ? 'note' : 'notes'}` : null, n && n.assessment > 0 ? `${n.assessment} assessment` : null].filter(Boolean)}
                             onClick={() => openModule(mod)} />
                         );
                       })}
@@ -754,20 +763,23 @@ export default function StudentDocuments() {
 
       <Hero tone={studyTone}
         onBack={() => { setView('modules'); setDocuments([]); setFilterType('all'); setSortOrder('newest'); }}
-        eyebrow={viewingClass ? 'Notes · other class' : 'Notes'} title={selectedModule?.name}
+        eyebrow={`${tab === 'assessment' ? 'Assessment material' : 'Notes'}${viewingClass ? ' · other class' : ''}`} title={selectedModule?.name}
         subtitle={`${activeClass?.name || ''}${selectedModule?.teacher_id?.name ? ` · ${selectedModule.teacher_id.name}` : ''}`}
         trail={['Study Material', activeClass?.name, selectedModule?.code || selectedModule?.name].filter(Boolean)}>
         <div className="grid grid-cols-2 md:grid-cols-3 gap-3 mt-5">
-          <StatTile icon={FileText} label="Notes available" value={loading ? '…' : total} />
+          <StatTile icon={tab === 'assessment' ? ClipboardCheck : FileText} label={tab === 'assessment' ? 'Assessment files available' : 'Notes available'} value={loading ? '…' : total} />
           <StatTile icon={Sparkles} label="New to you (this page)" value={loading ? '…' : documents.filter(d => !seenIds.has(d.id)).length} />
           <StatTile icon={Clock} label="Latest upload" value={loading || !documents.length ? '—' : timeAgo(documents.reduce((a, b) => (new Date(a.created_at) > new Date(b.created_at) ? a : b)).created_at)} />
         </div>
       </Hero>
 
+      {/* Two sides: Notes | Assessment material */}
+      <MaterialTabs value={tab} onChange={switchTab} counts={counts} accent={col.accent} />
+
       {/* Toolbar */}
       <div style={{ display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap' }}>
         <div style={{ flex: 1, minWidth: 200 }}>
-          <SearchBar value={search} onChange={v => { setSearch(v); setPage(1); }} placeholder="Search notes…" />
+          <SearchBar value={search} onChange={v => { setSearch(v); setPage(1); }} placeholder={tab === 'assessment' ? 'Search assessment material…' : 'Search notes…'} />
         </div>
 
         {/* Sort */}
@@ -824,8 +836,8 @@ export default function StudentDocuments() {
         : processedDocs.length === 0 ? (
           <div className="card">
             <EmptyState icon={Inbox}
-              title={search || filterType !== 'all' ? 'No matching notes' : 'No notes posted yet'}
-              subtitle={search ? `No documents match "${search}"` : filterType !== 'all' ? 'Try a different file type filter' : `Your teacher hasn't uploaded any notes for ${selectedModule?.name} yet.`}
+              title={search || filterType !== 'all' ? `No matching ${tab === 'assessment' ? 'assessment material' : 'notes'}` : tab === 'assessment' ? 'No assessment material posted yet' : 'No notes posted yet'}
+              subtitle={search ? `No documents match "${search}"` : filterType !== 'all' ? 'Try a different file type filter' : tab === 'assessment' ? `Your teacher hasn't uploaded any assessment material for ${selectedModule?.name} yet.` : `Your teacher hasn't uploaded any notes for ${selectedModule?.name} yet.`}
               color={col.accent} />
           </div>
         ) : layout === 'grid' ? (

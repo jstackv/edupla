@@ -684,11 +684,13 @@ async function notifyAssignmentSubmitted({ teacherEmail, studentName, assignment
 // ═══════════════════════════════════════════════════════════════════════════
 //  5. New document posted (notify students)
 // ═══════════════════════════════════════════════════════════════════════════
-async function notifyDocumentPosted({ studentEmails, teacherEmail, documentTitle, className, teacherName, description }) {
+async function notifyDocumentPosted({ studentEmails, teacherEmail, documentTitle, className, teacherName, description, category }) {
   if (!studentEmails?.length) return;
+  const isAssessment = category === 'assessment';
+  const kind = isAssessment ? 'Assessment Material' : 'Document';
 
   const body = `
-    <p style="margin:0 0 20px;font-size:14px;color:${BRAND.textSecondary};">New study material is available for your class.</p>
+    <p style="margin:0 0 20px;font-size:14px;color:${BRAND.textSecondary};">${isAssessment ? 'New assessment material is available for your class.' : 'New study material is available for your class.'}</p>
     ${ticketCard({
       name: documentTitle,
       subtitle: description || (className || 'All classes'),
@@ -698,13 +700,13 @@ async function notifyDocumentPosted({ studentEmails, teacherEmail, documentTitle
         { label: 'Shared by', value: teacherName, icon: false },
       ],
     })}
-    ${ctaBtn('View Document →', `${APP_URL()}/student/documents`)}`;
+    ${ctaBtn(isAssessment ? 'View Assessment Material →' : 'View Document →', `${APP_URL()}/student/documents${isAssessment ? '?tab=assessment' : ''}`)}`;
 
   await sendMail({
     to: studentEmails,
     ...(teacherEmail ? { bcc: teacherEmail } : {}),
-    subject: `📄 New Document: ${documentTitle}${className ? ' — ' + className : ''}`,
-    html: wrapEmail({ title: 'New Document', preheader: `${teacherName} shared: ${documentTitle}`, badge: badgeChip(className || 'Document', 'accent'), icon: '📄', status: 'accent', body }),
+    subject: `📄 New ${kind}: ${documentTitle}${className ? ' — ' + className : ''}`,
+    html: wrapEmail({ title: `New ${kind}`, preheader: `${teacherName} shared: ${documentTitle}`, badge: badgeChip(className || kind, 'accent'), icon: '📄', status: 'accent', body }),
   });
 }
 
