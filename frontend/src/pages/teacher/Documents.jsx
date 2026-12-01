@@ -6,11 +6,12 @@ import Modal from '../../components/common/Modal';
 import ConfirmDialog from '../../components/common/ConfirmDialog';
 import Pagination from '../../components/common/Pagination';
 import FileViewer, { downloadFile } from '../../components/common/FileViewer';
+import MaterialTabs, { categoryLabel } from '../../components/common/MaterialTabs';
 import { Hero, HeroButton, StatTile, SelectCard, SectionLabel, EmptyPanel, Loader, brandWith, initialsOf, workspaceStyle } from '../../components/common/WorkspaceUI';
 import {
   Upload, FileText, Download, Eye, Edit2, Trash2,
   CloudUpload, X, BookOpen, ChevronRight, ArrowLeft, AlertCircle, Search,
-  FolderOpen, GraduationCap, Layers, Clock,
+  FolderOpen, GraduationCap, Layers, Clock, ClipboardCheck,
 } from 'lucide-react';
 
 function formatSize(bytes) {
@@ -21,20 +22,20 @@ function formatSize(bytes) {
 }
 
 const FILE_TYPE_CONFIG = {
-  pdf:  { bg: 'bg-red-100 dark:bg-red-900/30',    text: 'text-red-600',    label: 'PDF' },
-  doc:  { bg: 'bg-blue-100 dark:bg-blue-900/30',   text: 'text-blue-600',   label: 'DOC' },
-  docx: { bg: 'bg-blue-100 dark:bg-blue-900/30',   text: 'text-blue-600',   label: 'DOCX' },
-  xls:  { bg: 'bg-emerald-100 dark:bg-emerald-900/30', text: 'text-emerald-600', label: 'XLS' },
+  pdf: { bg: 'bg-red-100 dark:bg-red-900/30', text: 'text-red-600', label: 'PDF' },
+  doc: { bg: 'bg-blue-100 dark:bg-blue-900/30', text: 'text-blue-600', label: 'DOC' },
+  docx: { bg: 'bg-blue-100 dark:bg-blue-900/30', text: 'text-blue-600', label: 'DOCX' },
+  xls: { bg: 'bg-emerald-100 dark:bg-emerald-900/30', text: 'text-emerald-600', label: 'XLS' },
   xlsx: { bg: 'bg-emerald-100 dark:bg-emerald-900/30', text: 'text-emerald-600', label: 'XLSX' },
-  ppt:  { bg: 'bg-orange-100 dark:bg-orange-900/30', text: 'text-orange-600', label: 'PPT' },
+  ppt: { bg: 'bg-orange-100 dark:bg-orange-900/30', text: 'text-orange-600', label: 'PPT' },
   pptx: { bg: 'bg-orange-100 dark:bg-orange-900/30', text: 'text-orange-600', label: 'PPTX' },
-  png:  { bg: 'bg-pink-100 dark:bg-pink-900/30',   text: 'text-pink-600',   label: 'IMG' },
-  jpg:  { bg: 'bg-pink-100 dark:bg-pink-900/30',   text: 'text-pink-600',   label: 'IMG' },
-  jpeg: { bg: 'bg-pink-100 dark:bg-pink-900/30',   text: 'text-pink-600',   label: 'IMG' },
-  zip:  { bg: 'bg-amber-100 dark:bg-amber-900/30', text: 'text-amber-600',  label: 'ZIP' },
-  txt:  { bg: 'bg-slate-100 dark:bg-slate-900/30', text: 'text-slate-600',  label: 'TXT' },
-  mp4:  { bg: 'bg-orange-100 dark:bg-orange-900/30', text: 'text-orange-600', label: 'VID' },
-  mp3:  { bg: 'bg-cyan-100 dark:bg-cyan-900/30',   text: 'text-cyan-600',   label: 'AUD' },
+  png: { bg: 'bg-pink-100 dark:bg-pink-900/30', text: 'text-pink-600', label: 'IMG' },
+  jpg: { bg: 'bg-pink-100 dark:bg-pink-900/30', text: 'text-pink-600', label: 'IMG' },
+  jpeg: { bg: 'bg-pink-100 dark:bg-pink-900/30', text: 'text-pink-600', label: 'IMG' },
+  zip: { bg: 'bg-amber-100 dark:bg-amber-900/30', text: 'text-amber-600', label: 'ZIP' },
+  txt: { bg: 'bg-slate-100 dark:bg-slate-900/30', text: 'text-slate-600', label: 'TXT' },
+  mp4: { bg: 'bg-orange-100 dark:bg-orange-900/30', text: 'text-orange-600', label: 'VID' },
+  mp3: { bg: 'bg-cyan-100 dark:bg-cyan-900/30', text: 'text-cyan-600', label: 'AUD' },
 };
 
 function FileIcon({ name }) {
@@ -69,11 +70,12 @@ function moduleColor(idx) { return MODULE_COLORS[idx % MODULE_COLORS.length]; }
    e.g. opening this from the docs view (both already known) jumps right
    to step 3, and opening it from the modules view (class already known)
    jumps to step 2. */
-function UploadModal({ isOpen, onClose, teacherClasses, onSuccess, presetClass, presetModule }) {
+function UploadModal({ isOpen, onClose, teacherClasses, onSuccess, presetClass, presetModule, presetCategory = 'note' }) {
   const [step, setStep] = useState(1);
   const [selectedClass, setSelectedClass] = useState(null);   // { _id, name, modules[] }
   const [selectedModule, setSelectedModule] = useState(null); // course object
   const [form, setForm] = useState({ title: '', description: '' });
+  const [category, setCategory] = useState(presetCategory);  // 'note' | 'assessment'
   const [file, setFile] = useState(null);
   const [saving, setSaving] = useState(false);
   const [dragOver, setDragOver] = useState(false);
@@ -82,6 +84,7 @@ function UploadModal({ isOpen, onClose, teacherClasses, onSuccess, presetClass, 
   // rather than always resetting to step 1.
   useEffect(() => {
     if (!isOpen) return;
+    setCategory(presetCategory);
     if (presetModule) {
       setSelectedClass(presetClass || null);
       setSelectedModule(presetModule);
@@ -95,7 +98,10 @@ function UploadModal({ isOpen, onClose, teacherClasses, onSuccess, presetClass, 
       setSelectedModule(null);
       setStep(1);
     }
-  }, [isOpen, presetClass, presetModule]);
+  }, [isOpen, presetClass, presetModule, presetCategory]);
+
+  const isAssessment = category === 'assessment';
+  const noun = isAssessment ? 'assessment material' : 'note';
 
   const reset = () => { setForm({ title: '', description: '' }); setFile(null); };
   const handleClose = () => { reset(); onClose(); };
@@ -107,12 +113,13 @@ function UploadModal({ isOpen, onClose, teacherClasses, onSuccess, presetClass, 
     const fd = new FormData();
     fd.append('title', form.title);
     fd.append('description', form.description);
+    fd.append('category', category);
     if (selectedClass) fd.append('classId', selectedClass._id);
     if (selectedModule) fd.append('courseId', selectedModule._id);
     fd.append('file', file);
     try {
       await api.post('/documents', fd, { headers: { 'Content-Type': 'multipart/form-data' } });
-      toast.success('Note uploaded successfully');
+      toast.success(isAssessment ? 'Assessment material uploaded successfully' : 'Note uploaded successfully');
       reset();
       onClose();
       onSuccess();
@@ -120,17 +127,16 @@ function UploadModal({ isOpen, onClose, teacherClasses, onSuccess, presetClass, 
     finally { setSaving(false); }
   };
 
-  const stepLabels = ['Select class', 'Select module', 'Upload note'];
+  const stepLabels = ['Select class', 'Select module', `Upload ${noun}`];
 
   return (
-    <Modal isOpen={isOpen} onClose={handleClose} title="Upload Note">
+    <Modal isOpen={isOpen} onClose={handleClose} title={isAssessment ? 'Upload Assessment Material' : 'Upload Note'}>
       {/* Step indicator */}
       <div className="flex items-center gap-2 mb-6">
         {[1, 2, 3].map((s, i) => (
           <div key={s} className="flex items-center gap-2 flex-1">
-            <div className={`flex items-center justify-center w-7 h-7 rounded-full text-xs font-bold flex-shrink-0 transition-colors ${
-              step > s ? 'bg-green-500 text-white' : step === s ? 'bg-primary-600 text-white' : 'bg-surface-100 text-muted'
-            }`}>{step > s ? '✓' : s}</div>
+            <div className={`flex items-center justify-center w-7 h-7 rounded-full text-xs font-bold flex-shrink-0 transition-colors ${step > s ? 'bg-green-500 text-white' : step === s ? 'bg-primary-600 text-white' : 'bg-surface-100 text-muted'
+              }`}>{step > s ? '✓' : s}</div>
             {i < 2 && <div className={`flex-1 h-0.5 rounded transition-colors ${step > s ? 'bg-green-400' : step === s ? 'bg-primary-300' : 'bg-surface-100'}`} />}
           </div>
         ))}
@@ -140,7 +146,7 @@ function UploadModal({ isOpen, onClose, teacherClasses, onSuccess, presetClass, 
       {/* ── Step 1: Pick class ── */}
       {step === 1 && (
         <div className="space-y-2">
-          <p className="text-sm text-muted mb-3">Which class are you uploading notes for?</p>
+          <p className="text-sm text-muted mb-3">Which class are you uploading {noun} for?</p>
           {teacherClasses.length === 0 ? (
             <div className="flex items-center gap-2 p-4 rounded-xl bg-amber-50 dark:bg-amber-900/10 border border-amber-200 dark:border-amber-800">
               <AlertCircle className="w-4 h-4 text-amber-600 flex-shrink-0" />
@@ -177,7 +183,7 @@ function UploadModal({ isOpen, onClose, teacherClasses, onSuccess, presetClass, 
             <BookOpen className="w-4 h-4 text-primary-500" />
             <p className="text-sm font-semibold" style={{ color: 'var(--text-primary)' }}>{selectedClass?.name}</p>
           </div>
-          <p className="text-sm text-muted mb-3">Which module is this note for?</p>
+          <p className="text-sm text-muted mb-3">Which module is this {noun} for?</p>
           {(selectedClass?.modules || []).map((mod, idx) => {
             const color = moduleColor(idx);
             return (
@@ -216,10 +222,30 @@ function UploadModal({ isOpen, onClose, teacherClasses, onSuccess, presetClass, 
             <span style={{ color: 'var(--text-primary)' }}>{selectedModule?.code && `[${selectedModule.code}] `}{selectedModule?.name}</span>
           </div>
 
+          {/* What kind of material is this? Students see the two kinds on separate tabs. */}
+          <div>
+            <label className="label">Type *</label>
+            <div className="grid grid-cols-2 gap-2">
+              {[['note', 'Note', FileText, 'Lesson notes, handouts'], ['assessment', 'Assessment material', ClipboardCheck, 'Assessment, marking scheme, model questions']].map(([key, label, Icon, hint]) => (
+                <button key={key} type="button" onClick={() => setCategory(key)}
+                  className="flex items-start gap-2 px-3 py-2.5 rounded-xl text-left border-2 transition-all"
+                  style={{
+                    borderColor: category === key ? '#ea580c' : 'var(--card-border)',
+                    background: category === key ? 'rgba(234,88,12,0.08)' : 'var(--card-bg)',
+                  }}>
+                  <Icon className="w-4 h-4 mt-0.5 flex-shrink-0" style={{ color: category === key ? '#ea580c' : 'var(--text-secondary)' }} />
+                  <span className="min-w-0">
+                    <span className="block text-sm font-bold" style={{ color: 'var(--text-primary)' }}>{label}</span>
+                    <span className="block text-[11px] text-muted leading-tight">{hint}</span>
+                  </span>
+                </button>
+              ))}
+            </div>
+          </div>
           <div>
             <label className="label">Title *</label>
             <input value={form.title} onChange={e => setForm(f => ({ ...f, title: e.target.value }))}
-              className="input-field" placeholder="Note title" required autoFocus />
+              className="input-field" placeholder={isAssessment ? 'e.g. End of term assessment, Marking scheme, Model questions' : 'Note title'} required autoFocus />
           </div>
           <div>
             <label className="label">Description</label>
@@ -233,9 +259,8 @@ function UploadModal({ isOpen, onClose, teacherClasses, onSuccess, presetClass, 
               onDragLeave={() => setDragOver(false)}
               onDrop={e => { e.preventDefault(); setDragOver(false); const f = e.dataTransfer.files[0]; if (f) setFile(f); }}
               onClick={() => document.getElementById('doc-file-input').click()}
-              className={`border-2 border-dashed rounded-xl p-6 text-center cursor-pointer transition-all ${
-                dragOver ? 'border-primary-500 bg-primary-50 dark:bg-primary-900/10' : 'hover:border-primary-400'
-              }`}
+              className={`border-2 border-dashed rounded-xl p-6 text-center cursor-pointer transition-all ${dragOver ? 'border-primary-500 bg-primary-50 dark:bg-primary-900/10' : 'hover:border-primary-400'
+                }`}
               style={{ borderColor: dragOver ? undefined : 'var(--input-border)' }}>
               <input id="doc-file-input" type="file" className="hidden" onChange={e => setFile(e.target.files[0])} />
               {file ? (
@@ -280,6 +305,8 @@ export default function Documents() {
   const [selectedClass, setSelectedClass] = useState(null);   // { _id, name, modules[] }
   const [selectedModule, setSelectedModule] = useState(null); // course object
 
+  const [tab, setTab] = useState(searchParams.get('tab') === 'assessment' ? 'assessment' : 'note');  // 'note' | 'assessment'
+  const [counts, setCounts] = useState({ note: 0, assessment: 0 });
   const [documents, setDocuments] = useState([]);
   const [total, setTotal] = useState(0);
   const [page, setPage] = useState(1);
@@ -352,16 +379,17 @@ export default function Documents() {
     if (view !== 'docs' || !selectedModule) return;
     setLoading(true);
     try {
-      const params = { page, limit: 12 };
+      const params = { page, limit: 12, category: tab };
       if (search) params.search = search;
       if (selectedClass) params.classId = selectedClass._id;
       if (selectedModule) params.courseId = selectedModule._id;
       const res = await api.get('/documents', { params });
       setDocuments(res.data.documents || []);
       setTotal(res.data.total || res.data.documents?.length || 0);
-    } catch { toast.error('Failed to load notes'); }
+      if (res.data.counts) setCounts(res.data.counts);
+    } catch { toast.error('Failed to load materials'); }
     finally { setLoading(false); }
-  }, [view, search, page, selectedClass, selectedModule]);
+  }, [view, search, page, selectedClass, selectedModule, tab]);
 
   useEffect(() => { fetchDocs(); }, [fetchDocs]);
 
@@ -373,7 +401,7 @@ export default function Documents() {
     const t = setTimeout(() => {
       setFlashId(null);
       const next = new URLSearchParams(searchParams);
-      next.delete('highlight'); next.delete('courseId'); next.delete('classId');
+      next.delete('highlight'); next.delete('courseId'); next.delete('classId'); next.delete('tab');
       setSearchParams(next, { replace: true });
     }, 3500);
     return () => clearTimeout(t);
@@ -384,7 +412,7 @@ export default function Documents() {
     setSaving(true);
     try {
       await api.put(`/documents/${editing.id}`, form);
-      toast.success('Document updated');
+      toast.success('Updated');
       setEditModal(false);
       fetchDocs();
     } catch (err) { toast.error(err.response?.data?.message || 'Update failed'); }
@@ -404,7 +432,7 @@ export default function Documents() {
 
   const openEdit = (doc) => {
     setEditing(doc);
-    setForm({ title: doc.title, description: doc.description || '' });
+    setForm({ title: doc.title, description: doc.description || '', category: doc.category || 'note' });
     setEditModal(true);
   };
 
@@ -414,6 +442,8 @@ export default function Documents() {
     setDocuments([]);
     setView('modules');
   };
+
+  const switchTab = (key) => { setTab(key); setPage(1); setSearch(''); setDocuments([]); };
 
   const goToDocs = (mod) => {
     setSelectedModule(mod);
@@ -425,6 +455,8 @@ export default function Documents() {
 
   /* ── Classes view ── */
   const libTone = brandWith(FolderOpen);
+  const [uploadCategory, setUploadCategory] = useState('note');
+  const openUpload = (cat) => { setUploadCategory(cat); setModal(true); };
   if (view === 'classes') {
     const totalModules = teacherClasses.reduce((n, c) => n + c.modules.length, 0);
     return (
@@ -433,7 +465,10 @@ export default function Documents() {
         <Hero tone={libTone} eyebrow="Teacher workspace" title="Resource Library"
           subtitle="Share notes and documents with your classes — organised by class and module."
           trail={['Resource Library', 'Classes']}
-          actions={<HeroButton primary icon={Upload} onClick={() => setModal(true)}>Upload Note</HeroButton>}>
+          actions={<div className="flex flex-wrap gap-2">
+            <HeroButton primary icon={Upload} onClick={() => openUpload('note')}>Upload Note</HeroButton>
+            <HeroButton icon={ClipboardCheck} onClick={() => openUpload('assessment')}>Upload Assessment Material</HeroButton>
+          </div>}>
           <div className="grid grid-cols-2 gap-3 mt-5 max-w-md">
             <StatTile icon={GraduationCap} label="Classes" value={teacherClasses.length} />
             <StatTile icon={BookOpen} label="Modules you teach" value={totalModules} />
@@ -456,7 +491,7 @@ export default function Documents() {
           )}
         </div>
 
-        <UploadModal isOpen={modal} onClose={() => setModal(false)} teacherClasses={teacherClasses} onSuccess={() => {}} />
+        <UploadModal isOpen={modal} onClose={() => setModal(false)} teacherClasses={teacherClasses} onSuccess={() => { }} presetCategory={uploadCategory} />
       </div>
     );
   }
@@ -470,7 +505,10 @@ export default function Documents() {
         <Hero tone={libTone} onBack={() => setView('classes')} eyebrow="Step 2 · Choose a module" title={selectedClass?.name}
           subtitle={`${modules.length} module${modules.length !== 1 ? 's' : ''} assigned to you in this class`}
           trail={['Resource Library', selectedClass?.name]}
-          actions={<HeroButton primary icon={Upload} onClick={() => setModal(true)}>Upload Note</HeroButton>} />
+          actions={<div className="flex flex-wrap gap-2">
+            <HeroButton primary icon={Upload} onClick={() => openUpload('note')}>Upload Note</HeroButton>
+            <HeroButton icon={ClipboardCheck} onClick={() => openUpload('assessment')}>Upload Assessment Material</HeroButton>
+          </div>} />
 
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
           {modules.map(mod => (
@@ -486,7 +524,7 @@ export default function Documents() {
           </div>
         )}
 
-        <UploadModal isOpen={modal} onClose={() => setModal(false)} teacherClasses={teacherClasses} onSuccess={fetchDocs} presetClass={selectedClass} />
+        <UploadModal isOpen={modal} onClose={() => setModal(false)} teacherClasses={teacherClasses} onSuccess={fetchDocs} presetClass={selectedClass} presetCategory={uploadCategory} />
       </div>
     );
   }
@@ -499,39 +537,42 @@ export default function Documents() {
   return (
     <div className="space-y-6 ws-root">
       <style>{workspaceStyle}</style>
-      <Hero tone={libTone} onBack={() => { setView('modules'); setDocuments([]); }} eyebrow="Notes & documents" title={selectedModule?.name}
-        subtitle={`${selectedClass?.name || ''} · ${total} note${total !== 1 ? 's' : ''} posted`}
+      <Hero tone={libTone} onBack={() => { setView('modules'); setDocuments([]); }} eyebrow={tab === 'assessment' ? 'Assessment material' : 'Notes & documents'} title={selectedModule?.name}
+        subtitle={`${selectedClass?.name || ''} · ${total} ${tab === 'assessment' ? 'assessment file' : 'note'}${total !== 1 ? 's' : ''} posted`}
         trail={['Resource Library', selectedClass?.name, selectedModule?.code || selectedModule?.name].filter(Boolean)}
-        actions={<HeroButton primary icon={Upload} onClick={() => setModal(true)}>Upload Note</HeroButton>}>
+        actions={<HeroButton primary icon={tab === 'assessment' ? ClipboardCheck : Upload} onClick={() => openUpload(tab)}>{tab === 'assessment' ? 'Upload Assessment Material' : 'Upload Note'}</HeroButton>}>
         <div className="grid grid-cols-2 md:grid-cols-3 gap-3 mt-5">
-          <StatTile icon={FileText} label="Notes posted" value={total} />
+          <StatTile icon={tab === 'assessment' ? ClipboardCheck : FileText} label={tab === 'assessment' ? 'Assessment files posted' : 'Notes posted'} value={total} />
           <StatTile icon={Download} label="Downloads (this page)" value={totalDownloads} />
           <StatTile icon={Clock} label="Latest upload (this page)" value={latest} />
         </div>
       </Hero>
 
+      {/* Two sides: Notes | Assessment material */}
+      <MaterialTabs value={tab} onChange={switchTab} counts={counts} accent={libTone.accent} />
+
       {/* Search */}
       <div className="relative">
         <Search className="absolute left-4 top-1/2 -translate-y-1/2 w-4 h-4 text-muted" />
         <input value={search} onChange={e => { setSearch(e.target.value); setPage(1); }}
-          className="input-field pl-11 rounded-2xl" style={{ paddingTop: 12, paddingBottom: 12 }} placeholder="Search notes…" />
+          className="input-field pl-11 rounded-2xl" style={{ paddingTop: 12, paddingBottom: 12 }} placeholder={tab === 'assessment' ? 'Search assessment material…' : 'Search notes…'} />
       </div>
 
       {/* Documents list */}
       {loading ? <Loader /> : documents.length === 0 ? (
         <EmptyPanel icon={FileText} tone={libTone}
-          title={search ? 'No matching notes' : "You haven't posted any notes for this module yet"}
-          text={search ? `No notes match "${search}".` : `Upload the first note for ${selectedModule?.name}.`}>
+          title={search ? `No matching ${tab === 'assessment' ? 'assessment material' : 'notes'}` : tab === 'assessment' ? "You haven't posted any assessment material for this module yet" : "You haven't posted any notes for this module yet"}
+          text={search ? `Nothing matches "${search}".` : tab === 'assessment' ? `Upload assessments, marking schemes or model questions for ${selectedModule?.name}.` : `Upload the first note for ${selectedModule?.name}.`}>
           {!search && (
-            <button onClick={() => setModal(true)} className="inline-flex items-center gap-2 px-5 py-2.5 rounded-2xl text-sm font-bold text-white transition-all hover:-translate-y-0.5 active:scale-95"
+            <button onClick={() => openUpload(tab)} className="inline-flex items-center gap-2 px-5 py-2.5 rounded-2xl text-sm font-bold text-white transition-all hover:-translate-y-0.5 active:scale-95"
               style={{ background: `linear-gradient(135deg, ${libTone.accent}, ${libTone.accent2})`, boxShadow: `0 10px 24px -8px ${libTone.accent}` }}>
-              <Upload className="w-4 h-4" /> Upload Note
+              <Upload className="w-4 h-4" /> {tab === 'assessment' ? 'Upload Assessment Material' : 'Upload Note'}
             </button>
           )}
         </EmptyPanel>
       ) : (
         <div className="space-y-3">
-          <SectionLabel>Notes</SectionLabel>
+          <SectionLabel>{categoryLabel(tab)}</SectionLabel>
           {documents.map(doc => (
             <div key={doc.id} ref={el => { cardRefs.current[doc.id] = el; }}
               className="group relative overflow-hidden flex flex-col sm:flex-row sm:items-center gap-4 pl-6 pr-4 py-4 rounded-3xl transition-all hover:-translate-y-0.5"
@@ -573,11 +614,18 @@ export default function Documents() {
 
       {total > 12 && <Pagination page={page} totalPages={Math.ceil(total / 12)} onPageChange={setPage} />}
 
-      <UploadModal isOpen={modal} onClose={() => setModal(false)} teacherClasses={teacherClasses} onSuccess={fetchDocs} presetClass={selectedClass} presetModule={selectedModule} />
+      <UploadModal isOpen={modal} onClose={() => setModal(false)} teacherClasses={teacherClasses} onSuccess={fetchDocs} presetClass={selectedClass} presetModule={selectedModule} presetCategory={tab} />
 
       {/* Edit Modal */}
-      <Modal isOpen={editModal} onClose={() => setEditModal(false)} title="Edit Note">
+      <Modal isOpen={editModal} onClose={() => setEditModal(false)} title="Edit Material">
         <form onSubmit={handleEdit} className="space-y-4">
+          <div>
+            <label className="label">Type</label>
+            <select value={form.category || 'note'} onChange={e => setForm(f => ({ ...f, category: e.target.value }))} className="input-field">
+              <option value="note">Note</option>
+              <option value="assessment">Assessment material</option>
+            </select>
+          </div>
           <div>
             <label className="label">Title *</label>
             <input value={form.title} onChange={e => setForm(f => ({ ...f, title: e.target.value }))} className="input-field" required />
