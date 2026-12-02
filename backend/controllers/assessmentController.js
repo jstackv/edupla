@@ -2525,9 +2525,9 @@ exports.adminRejectSubmission = async (req, res) => {
 
    Every assessment keeps the maximum its teacher chose. Here each recorded
    mark is converted onto the MODULE WEIGHT (mark / max × weight); when a
-   term has several assessments of one type (e.g. 3 formatives) their
-   converted marks are averaged, and that average is the mark that goes on
-   the student's report. Term result follows the report's own rule:
+   term has several assessments of one type (e.g. 3 formatives) their marks
+   are pooled — (sum of marks × weight) ÷ (sum of maximums) — and that is the
+   mark that goes on the student's report. Term result follows the report's own rule:
    (FA + IA + CA) ÷ (3 × weight) once an Integrated assessment is recorded,
    otherwise (FA + CA) ÷ (2 × weight); the Integrated mark alone when neither
    FA nor CA exists.
@@ -2566,18 +2566,23 @@ exports.teacherMarksSummary = async (req, res) => {
     const students = (cls.students || [])
       .map(st => {
         const scores = {};
-        const scaled = { FA: [], IA: [], CA: [] };
+        // Marks and maximums of every assessment of a type are POOLED:
+        //   type mark = (sum of marks × module weight) ÷ (sum of maximums)
+        // e.g. 0/100 + 10/10 on weight 100 → (10 × 100) ÷ 110 = 9, not the
+        // mean of two separately-scaled marks (0 and 100 → 50).
+        const pooled = { FA: { got: 0, max: 0 }, IA: { got: 0, max: 0 }, CA: { got: 0, max: 0 } };
         assessments.forEach(a => {
           const raw = markOf[`${a._id}:${st._id}`];
           const max = assessmentMax({ ...a, course_id: course });
           const hasMark = raw != null;
           const onMw = hasMark ? scaleScore(raw, max, mw) : null;
           scores[a._id] = { marks: hasMark ? raw : null, max, pct: hasMark && max ? Math.round((raw / max) * 1000) / 10 : null, on_mw: onMw };
-          if (onMw != null && scaled[a.type]) scaled[a.type].push(onMw);
+          if (hasMark && max && pooled[a.type]) { pooled[a.type].got += raw; pooled[a.type].max += max; }
         });
-        const FA = meanOrNull(scaled.FA);
-        const IA = meanOrNull(scaled.IA);
-        const CA = meanOrNull(scaled.CA);
+        const pool = (t) => (pooled[t].max > 0 ? Math.round((pooled[t].got * mw / pooled[t].max) * 100) / 100 : null);
+        const FA = pool('FA');
+        const IA = pool('IA');
+        const CA = pool('CA');
         // Formative-only view: average of all formatives over the module weight.
         const fa_pct = FA != null && mw ? Math.min(Math.round((FA * 100) / mw * 10) / 10, 100) : null;
         // Term result:

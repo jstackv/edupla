@@ -738,8 +738,8 @@ export default function TeacherAssessments() {
       return `<tr><td>${rank ?? '—'}</td><td class="l">${esc(st.name)}</td>${marks}${tail}</tr>`;
     }).join('');
     const note = view.formativeOnly
-      ? `Each formative mark is converted to the module weight (mark ÷ maximum × ${mw}); the formative average is the mean of all formative assessments. % = Formative avg ÷ ${mw}. Marks are rounded to whole numbers (percentages keep their decimal so ranks stay separate); ${view.sortMode === 'alphabetical' ? 'students are listed alphabetically' : 'students are ranked by performance (highest first)'}.`
-      : `Each mark is converted to the module weight (mark ÷ maximum × ${mw}). Several assessments of one type are averaged. Term % = (Formative + Comprehensive) ÷ (2 × ${mw}); when an Integrated assessment has been recorded it is included: (Formative + Integrated + Comprehensive) ÷ (3 × ${mw}). Marks are rounded to whole numbers (percentages keep their decimal so ranks stay separate); ${view.sortMode === 'alphabetical' ? 'students are listed alphabetically' : 'students are ranked by performance (highest first)'}.`;
+      ? `Formative avg = (sum of all formative marks × ${mw}) ÷ (sum of all formative maximums). % = Formative avg ÷ ${mw}. Marks are rounded to whole numbers (percentages keep their decimal so ranks stay separate); ${view.sortMode === 'alphabetical' ? 'students are listed alphabetically' : 'students are ranked by performance (highest first)'}.`
+      : `Each type's mark = (sum of its marks × ${mw}) ÷ (sum of its maximums). Term % = (Formative + Comprehensive) ÷ (2 × ${mw}); when an Integrated assessment has been recorded it is included: (Formative + Integrated + Comprehensive) ÷ (3 × ${mw}). Marks are rounded to whole numbers (percentages keep their decimal so ranks stay separate); ${view.sortMode === 'alphabetical' ? 'students are listed alphabetically' : 'students are ranked by performance (highest first)'}.`;
     const w = window.open('', '_blank');
     if (!w) { toast.error('Allow pop-ups to print the report'); return; }
     w.document.write(`<!doctype html><html><head><title>${esc(summary.course.name)} – ${esc(summary.term)} ${view.formativeOnly ? 'formative' : 'complete'} marks report</title><style>
@@ -1663,8 +1663,8 @@ export default function TeacherAssessments() {
 
             <div style={{ padding: '10px 24px 4px', fontSize: 12, color: dark ? '#7b839a' : '#6b7280', lineHeight: 1.5 }}>
               {reportView.formativeOnly
-                ? <>Every formative mark is converted to the module weight (mark ÷ maximum × {summary.course.total_marks}) and averaged. % = Formative avg ÷ {summary.course.total_marks}. Passing line {summary.stats.passing_line}%. Marks are rounded to whole numbers; percentages keep their decimal so ranks stay separate.</>
-                : <>Every mark is converted to the module weight (mark ÷ maximum × {summary.course.total_marks}); assessments of the same type are averaged. Term % = (Formative + Comprehensive) ÷ (2 × {summary.course.total_marks}); when an Integrated assessment has been recorded it is included: (Formative + Integrated + Comprehensive) ÷ (3 × {summary.course.total_marks}). Passing line {summary.stats.passing_line}%. Marks are rounded to whole numbers; percentages keep their decimal so ranks stay separate.</>}
+                ? <>Formative avg = (sum of all formative marks × {summary.course.total_marks}) ÷ (sum of all formative maximums). % = Formative avg ÷ {summary.course.total_marks}. Passing line {summary.stats.passing_line}%. Marks are rounded to whole numbers; percentages keep their decimal so ranks stay separate.</>
+                : <>Each type's mark = (sum of its marks × {summary.course.total_marks}) ÷ (sum of its maximums). Term % = (Formative + Comprehensive) ÷ (2 × {summary.course.total_marks}); when an Integrated assessment has been recorded it is included: (Formative + Integrated + Comprehensive) ÷ (3 × {summary.course.total_marks}). Passing line {summary.stats.passing_line}%. Marks are rounded to whole numbers; percentages keep their decimal so ranks stay separate.</>}
             </div>
 
             {/* Order of the list — Print / PDF follows whatever is chosen here */}
@@ -1900,7 +1900,7 @@ export default function TeacherAssessments() {
                       />
                       <div style={{ marginTop: 6, fontSize: 11.5, color: dark ? '#7b839a' : '#6b7280', lineHeight: 1.5 }}>
                         {mx > 0
-                          ? <>Marks are entered out of <strong>{mx}</strong> and converted to the module weight (<strong>{mw}</strong>). Several {form.type === 'CA' ? '' : 'assessments of this type can be recorded in one term — their converted marks are averaged.'}{form.type === 'CA' ? 'Only one comprehensive assessment is allowed per term.' : ''}</>
+                          ? <>Marks are entered out of <strong>{mx}</strong> and converted to the module weight (<strong>{mw}</strong>). Several {form.type === 'CA' ? '' : 'assessments of this type can be recorded in one term — their marks are combined: (total marks × module weight) ÷ total maximum.'}{form.type === 'CA' ? 'Only one comprehensive assessment is allowed per term.' : ''}</>
                           : 'Enter what this assessment is marked out of.'}
                       </div>
                     </div>
