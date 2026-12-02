@@ -2528,8 +2528,9 @@ exports.adminRejectSubmission = async (req, res) => {
    term has several assessments of one type (e.g. 3 formatives) their
    converted marks are averaged, and that average is the mark that goes on
    the student's report. Term result follows the report's own rule:
-   (FA + CA) ÷ (2 × weight), or the Integrated mark alone when neither FA nor
-   CA exists.
+   (FA + IA + CA) ÷ (3 × weight) once an Integrated assessment is recorded,
+   otherwise (FA + CA) ÷ (2 × weight); the Integrated mark alone when neither
+   FA nor CA exists.
 ═══════════════════════════════════════════════════ */
 exports.teacherMarksSummary = async (req, res) => {
   try {
@@ -2579,8 +2580,15 @@ exports.teacherMarksSummary = async (req, res) => {
         const CA = meanOrNull(scaled.CA);
         // Formative-only view: average of all formatives over the module weight.
         const fa_pct = FA != null && mw ? Math.min(Math.round((FA * 100) / mw * 10) / 10, 100) : null;
+        // Term result:
+        //  • Integrated assessment recorded (with a Formative and/or Comprehensive):
+        //      (FA + IA + CA) ÷ (3 × weight)
+        //  • No integrated assessment:  (FA + CA) ÷ (2 × weight)
+        //  • Integrated mark alone:      IA ÷ weight
+        // A missing FA or CA counts as 0 once something else is recorded.
         let result_pct = null;
-        if (FA != null || CA != null) result_pct = Math.min(Math.round((((FA || 0) + (CA || 0)) * 100) / (mw * 2) * 10) / 10, 100);
+        if (IA != null && (FA != null || CA != null)) result_pct = Math.min(Math.round((((FA || 0) + IA + (CA || 0)) * 100) / (mw * 3) * 10) / 10, 100);
+        else if (FA != null || CA != null) result_pct = Math.min(Math.round((((FA || 0) + (CA || 0)) * 100) / (mw * 2) * 10) / 10, 100);
         else if (IA != null) result_pct = Math.min(Math.round((IA * 100) / mw * 10) / 10, 100);
         return {
           student_id: st._id, name: st.name, scores,
