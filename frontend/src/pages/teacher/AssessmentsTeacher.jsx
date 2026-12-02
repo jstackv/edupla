@@ -349,6 +349,7 @@ export default function TeacherAssessments() {
   // 'formative' = only the formative assessments + their average/%/decision;
   // 'complete'  = every formative, the integrated and the comprehensive.
   const [reportMode, setReportMode] = useState('complete');
+  const [reportSort, setReportSort] = useState('performance'); // 'performance' | 'alphabetical' — also used by Print / PDF
 
   /* ── Marks modal state ── */
   const [marksModal, setMarksModal]   = useState(null);
@@ -676,26 +677,33 @@ export default function TeacherAssessments() {
     return String(Math.round(Math.round(Number(v) * 1e6) / 1e6));
   }
 
-  function buildReportView(sm, mode) {
+  function buildReportView(sm, mode, sortMode = 'performance') {
     const formativeOnly = mode === 'formative';
     const pctOf = (st) => (formativeOnly ? st.fa_pct : st.result_pct);
     // Order by performance — highest % first, students with no result yet at
     // the bottom, ties broken alphabetically. Equal % share the same rank
     // (1, 2, 2, 4…).
+    const byName = (a, b) => (a.name || '').localeCompare(b.name || '');
     const ordered = [...sm.students].sort((a, b) => {
+      if (sortMode === 'alphabetical') return byName(a, b);
       const pa = pctOf(a), pb = pctOf(b);
-      if (pa == null && pb == null) return (a.name || '').localeCompare(b.name || '');
+      if (pa == null && pb == null) return byName(a, b);
       if (pa == null) return 1;
       if (pb == null) return -1;
       if (pb !== pa) return pb - pa;
-      return (a.name || '').localeCompare(b.name || '');
+      return byName(a, b);
     });
-    const students = ordered.map(st => {
+    // Rank on the exact % (shown with its decimal), so close scores get separate
+    // ranks and only identical % share one. In alphabetical order the # column
+    // is just the row number.
+    const students = ordered.map((st, i) => {
       const p = pctOf(st);
+      if (sortMode === 'alphabetical') return { st, rank: i + 1 };
       return { st, rank: p == null ? null : 1 + ordered.filter(o => pctOf(o) != null && pctOf(o) > p).length };
     });
     return {
       formativeOnly,
+      sortMode,
       students,
       label: formativeOnly ? 'Formative assessments only' : 'Complete report (Formative + Integrated + Comprehensive)',
       assessments: formativeOnly ? sm.assessments.filter(a => a.type === 'FA') : sm.assessments,
@@ -711,7 +719,7 @@ export default function TeacherAssessments() {
      mode currently selected (Formative only / Complete). */
   function printSummary() {
     if (!summary) return;
-    const view = buildReportView(summary, reportMode);
+    const view = buildReportView(summary, reportMode, reportSort);
     const mw = summary.course.total_marks;
     const esc = (v) => String(v ?? '').replace(/[&<>"]/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[ch]));
     const f = (v, d = 1) => (v == null ? '—' : Number(v).toFixed(d).replace(/\.0+$/, '').replace(/(\.\d*[1-9])0+$/, '$1'));
@@ -730,8 +738,8 @@ export default function TeacherAssessments() {
       return `<tr><td>${rank ?? '—'}</td><td class="l">${esc(st.name)}</td>${marks}${tail}</tr>`;
     }).join('');
     const note = view.formativeOnly
-      ? `Each formative mark is converted to the module weight (mark ÷ maximum × ${mw}); the formative average is the mean of all formative assessments. % = Formative avg ÷ ${mw}. Marks are rounded to whole numbers; students are ranked by performance (highest first).`
-      : `Each mark is converted to the module weight (mark ÷ maximum × ${mw}). Several assessments of one type are averaged. Term % = (Formative + Comprehensive) ÷ (2 × ${mw}). Marks are rounded to whole numbers; students are ranked by performance (highest first).`;
+      ? `Each formative mark is converted to the module weight (mark ÷ maximum × ${mw}); the formative average is the mean of all formative assessments. % = Formative avg ÷ ${mw}. Marks are rounded to whole numbers (percentages keep their decimal so ranks stay separate); ${view.sortMode === 'alphabetical' ? 'students are listed alphabetically' : 'students are ranked by performance (highest first)'}.`
+      : `Each mark is converted to the module weight (mark ÷ maximum × ${mw}). Several assessments of one type are averaged. Term % = (Formative + Comprehensive) ÷ (2 × ${mw}); when an Integrated assessment has been recorded it is included: (Formative + Integrated + Comprehensive) ÷ (3 × ${mw}). Marks are rounded to whole numbers (percentages keep their decimal so ranks stay separate); ${view.sortMode === 'alphabetical' ? 'students are listed alphabetically' : 'students are ranked by performance (highest first)'}.`;
     const w = window.open('', '_blank');
     if (!w) { toast.error('Allow pop-ups to print the report'); return; }
     w.document.write(`<!doctype html><html><head><title>${esc(summary.course.name)} – ${esc(summary.term)} ${view.formativeOnly ? 'formative' : 'complete'} marks report</title><style>
@@ -743,7 +751,7 @@ export default function TeacherAssessments() {
     </style></head><body>
       <h1>${esc(summary.course.name)} — Marks Report</h1>
       <div class="sub">${esc(summary.class.name)} · ${esc(summary.term)} · ${esc(summary.academic_year)} · Module weight ${mw} · Passing line ${summary.stats.passing_line}%${view.stats.class_average_pct != null ? ' · Class average ' + view.stats.class_average_pct + '%' : ''} · Competent ${view.stats.competent ?? 0} · Not yet competent ${view.stats.not_yet_competent ?? 0}</div>
-      <div class="mode">${esc(view.label)}</div>
+      <div class="mode">${esc(view.label)} · ${view.sortMode === 'alphabetical' ? 'Sorted alphabetically' : 'Sorted by performance'}</div>
       <table><thead><tr><th>#</th><th>Student</th>${head}${summaryCols}</tr></thead><tbody>${rows}</tbody></table>
       <div class="note">${note}</div>
       <script>window.onload=function(){window.print()}<\/script></body></html>`);
@@ -763,7 +771,7 @@ export default function TeacherAssessments() {
   }
 
   const marksLocked = marksModal?.submission?.status === 'submitted' || marksModal?.submission?.status === 'approved';
-  const reportView = summary ? buildReportView(summary, reportMode) : null;
+  const reportView = summary ? buildReportView(summary, reportMode, reportSort) : null;
 
   /* ── Marking progress: how many of the loaded students currently have
      a non-blank mark entered in marksData. Drives the progress ring at
@@ -1655,8 +1663,27 @@ export default function TeacherAssessments() {
 
             <div style={{ padding: '10px 24px 4px', fontSize: 12, color: dark ? '#7b839a' : '#6b7280', lineHeight: 1.5 }}>
               {reportView.formativeOnly
-                ? <>Every formative mark is converted to the module weight (mark ÷ maximum × {summary.course.total_marks}) and averaged. % = Formative avg ÷ {summary.course.total_marks}. Passing line {summary.stats.passing_line}%. Marks are rounded to whole numbers and students are ranked by performance (highest first).</>
-                : <>Every mark is converted to the module weight (mark ÷ maximum × {summary.course.total_marks}); assessments of the same type are averaged. Term % = (Formative + Comprehensive) ÷ (2 × {summary.course.total_marks}). Passing line {summary.stats.passing_line}%. Marks are rounded to whole numbers and students are ranked by performance (highest first).</>}
+                ? <>Every formative mark is converted to the module weight (mark ÷ maximum × {summary.course.total_marks}) and averaged. % = Formative avg ÷ {summary.course.total_marks}. Passing line {summary.stats.passing_line}%. Marks are rounded to whole numbers; percentages keep their decimal so ranks stay separate.</>
+                : <>Every mark is converted to the module weight (mark ÷ maximum × {summary.course.total_marks}); assessments of the same type are averaged. Term % = (Formative + Comprehensive) ÷ (2 × {summary.course.total_marks}); when an Integrated assessment has been recorded it is included: (Formative + Integrated + Comprehensive) ÷ (3 × {summary.course.total_marks}). Passing line {summary.stats.passing_line}%. Marks are rounded to whole numbers; percentages keep their decimal so ranks stay separate.</>}
+            </div>
+
+            {/* Order of the list — Print / PDF follows whatever is chosen here */}
+            <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap', padding: '6px 24px 0' }}>
+              <span style={{ fontSize: 11, fontWeight: 800, textTransform: 'uppercase', letterSpacing: '0.06em', color: dark ? '#7b839a' : '#6b7280' }}>Sort by</span>
+              <div style={{ display: 'inline-flex', padding: 3, gap: 3, borderRadius: 10, border: `1px solid ${dark ? '#262626' : '#e5e7eb'}`, background: dark ? '#171717' : '#f9fafb' }}>
+                {[{ key: 'performance', label: 'Performance' }, { key: 'alphabetical', label: 'Alphabetical (A–Z)' }].map(o => {
+                  const on = reportSort === o.key;
+                  return (
+                    <button key={o.key} type="button" className="ta-btn" onClick={() => setReportSort(o.key)}
+                      style={{ padding: '6px 12px', borderRadius: 8, border: 'none', cursor: 'pointer', fontSize: 12, fontWeight: 700, background: on ? T.blueBright : 'transparent', color: on ? '#fff' : (dark ? '#cbd5e1' : '#404040') }}>
+                      {o.label}
+                    </button>
+                  );
+                })}
+              </div>
+              <span style={{ fontSize: 11.5, color: dark ? '#7b839a' : '#6b7280' }}>
+                {reportSort === 'performance' ? 'Highest % first · the # column is the rank' : 'Names A–Z · the # column is the row number'}
+              </span>
             </div>
 
             <div style={{ flex: 1, minHeight: 0, overflow: 'auto', padding: '10px 24px 22px' }}>
