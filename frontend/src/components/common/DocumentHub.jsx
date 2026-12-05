@@ -178,8 +178,11 @@ function ProgressBar({ value }) {
 }
 
 /* ── Create a pack (used inside the teacher's upload modal) ─────────────── */
-export function PackUploadForm({ classId, courseId, onSuccess, onCancel, defaultCategory = 'notes' }) {
-  const [category, setCategory] = useState(defaultCategory);
+export function PackUploadForm({ classId, courseId, onSuccess, onCancel, defaultCategory = 'notes', lockedCategory }) {
+  // `lockedCategory`: the teacher already chose the category (the active tab of the
+  // Document Hub), so it is not asked again.
+  const [category, setCategory] = useState(lockedCategory || defaultCategory);
+  useEffect(() => { if (lockedCategory) setCategory(lockedCategory); }, [lockedCategory]);
   const [name, setName] = useState('');
   const [description, setDescription] = useState('');
   const [items, setItems] = useState([]);
@@ -207,10 +210,12 @@ export function PackUploadForm({ classId, courseId, onSuccess, onCancel, default
   const theme = categoryMeta(category);
   return (
     <form onSubmit={submit} className="space-y-4">
-      <div>
-        <label className="label">What are you sharing? *</label>
-        <CategoryPicker value={category} onChange={setCategory} disabled={saving} />
-      </div>
+      {!lockedCategory && (
+        <div>
+          <label className="label">What are you sharing? *</label>
+          <CategoryPicker value={category} onChange={setCategory} disabled={saving} />
+        </div>
+      )}
       <div>
         <label className="label">Pack name *</label>
         <div className="flex items-center gap-2.5">
@@ -404,7 +409,7 @@ function CategoryTabs({ keys, value, onChange, counts }) {
             style={{
               scrollSnapAlign: 'start',
               ...(on
-                ? { background: `linear-gradient(135deg, ${c.a}, ${c.b})`, color: '#fff', border: `1px solid ${c.a}`, boxShadow: `0 16px 30px -14px ${c.a}`, transform: 'translateY(-2px)' }
+                ? { background: `linear-gradient(135deg, ${c.a}, ${c.b})`, color: '#fff', border: `1px solid ${c.a}` }
                 : { background: `linear-gradient(135deg, ${c.a}14, transparent 70%)`, color: 'var(--text-primary)', border: `1px solid ${c.a}40` }),
             }}>
             <span className="w-10 h-10 rounded-xl flex items-center justify-center flex-shrink-0"
@@ -562,7 +567,7 @@ function PackCard({ pack, isTeacher, highlighted, handlers }) {
 /* ── The Assessment Hub list ────────────────────────────────────────────── */
 export default function DocumentHub({
   role = 'student', classId, courseId, reloadKey = 0, highlightId = null,
-  onLoaded, onCreate,
+  onLoaded, onCreate, onCategoryChange,
 }) {
   const isTeacher = role === 'teacher';
   const [packs, setPacks] = useState([]);
@@ -662,18 +667,18 @@ export default function DocumentHub({
   const catCounts = {};
   packs.forEach(p => { catCounts[p.category] = (catCounts[p.category] || 0) + 1; });
   const presentKeys = DOC_CATEGORIES.map(c => c.key).filter(k => catCounts[k]);
-  const tabKeys = isTeacher ? DOC_CATEGORIES.map(c => c.key) : presentKeys;
+  const tabKeys = DOC_CATEGORIES.map(c => c.key);   // every kind is shown to everyone, even when empty
+  useEffect(() => { onCategoryChange?.(cat); }, [cat]); // eslint-disable-line react-hooks/exhaustive-deps
   const visiblePacks = packs.filter(p => p.category === cat);
 
-  // If the active tab has nothing (e.g. the only Notes pack was removed, or a search
-  // matches another kind), move to the first kind that does — Notes preferred.
+  // While searching, if the active tab has no match but another kind does, jump to
+  // it (Notes preferred). Otherwise the tab stays where the user put it, even if empty.
   const presentSig = presentKeys.join(',');
   useEffect(() => {
-    if (loading || !presentKeys.length || presentKeys.includes(cat)) return;
-    if (isTeacher && !search) return;           // teachers may sit on an empty tab to add to it
+    if (loading || !search || !presentKeys.length || presentKeys.includes(cat)) return;
     setCat(presentKeys.includes('notes') ? 'notes' : presentKeys[0]);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [loading, presentSig, search, isTeacher]);
+  }, [loading, presentSig, search]);
 
   return (
     <div className="space-y-4">
@@ -699,7 +704,7 @@ export default function DocumentHub({
           </h3>
           <p className="text-sm text-muted mt-1 max-w-md mx-auto">
             {search ? `Nothing matches “${search}”.`
-              : packs.length > 0 ? `Create a pack to share ${categoryMeta(cat).label} with your students.`
+              : packs.length > 0 ? (isTeacher ? `Create a pack to share ${categoryMeta(cat).label} with your students.` : `Your teacher hasn’t shared any ${categoryMeta(cat).label} for this module yet.`)
               : isTeacher ? 'Create a pack to share notes, assessments, marking schemes, model questions or past papers with your students — several files at once.'
               : 'When your teacher shares notes, assessments, marking schemes, model questions or past papers for this module, they will appear here.'}
           </p>

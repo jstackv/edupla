@@ -3,7 +3,7 @@ import { useSearchParams } from 'react-router-dom';
 import api from '../../utils/api';
 import toast from 'react-hot-toast';
 import Modal from '../../components/common/Modal';
-import DocumentHub, { PackUploadForm } from '../../components/common/DocumentHub';
+import DocumentHub, { PackUploadForm, categoryMeta } from '../../components/common/DocumentHub';
 import { Hero, HeroButton, StatTile, SelectCard, SectionLabel, EmptyPanel, Loader, brandWith, initialsOf, workspaceStyle } from '../../components/common/WorkspaceUI';
 import {
   Upload, BookOpen, ChevronRight, AlertCircle,
@@ -29,7 +29,7 @@ function moduleColor(idx) { return MODULE_COLORS[idx % MODULE_COLORS.length]; }
    e.g. opening this from the docs view (both already known) jumps right
    to step 3, and opening it from the modules view (class already known)
    jumps to step 2. */
-function UploadModal({ isOpen, onClose, teacherClasses, onSuccess, presetClass, presetModule }) {
+function UploadModal({ isOpen, onClose, teacherClasses, onSuccess, presetClass, presetModule, presetCategory }) {
   const [step, setStep] = useState(1);
   const [selectedClass, setSelectedClass] = useState(null);   // { _id, name, modules[] }
   const [selectedModule, setSelectedModule] = useState(null); // course object
@@ -56,7 +56,7 @@ function UploadModal({ isOpen, onClose, teacherClasses, onSuccess, presetClass, 
   const stepLabels = ['Select class', 'Select module', 'Add documents'];
 
   return (
-    <Modal isOpen={isOpen} onClose={onClose} title="Add to Document Hub">
+    <Modal isOpen={isOpen} onClose={onClose} title={presetCategory ? `Add ${categoryMeta(presetCategory).label}` : 'Add to Document Hub'}>
       {/* Step indicator */}
       <div className="flex items-center gap-2 mb-6">
         {[1, 2, 3].map((s, i) => (
@@ -148,7 +148,7 @@ function UploadModal({ isOpen, onClose, teacherClasses, onSuccess, presetClass, 
             <ChevronRight className="w-3 h-3 text-muted" />
             <span style={{ color: 'var(--text-primary)' }}>{selectedModule?.code && `[${selectedModule.code}] `}{selectedModule?.name}</span>
           </div>
-          <PackUploadForm classId={selectedClass?._id} courseId={selectedModule?._id}
+          <PackUploadForm classId={selectedClass?._id} courseId={selectedModule?._id} lockedCategory={presetCategory}
             onSuccess={() => { onClose(); onSuccess(); }} onCancel={onClose} />
         </div>
       )}
@@ -164,6 +164,7 @@ export default function Documents() {
   const [selectedModule, setSelectedModule] = useState(null); // course object
 
   const [hub, setHub] = useState({ packs: 0, files: 0, latest: null });   // summary reported by the Document Hub
+  const [hubCategory, setHubCategory] = useState('notes');                // the Document Hub tab that is open
   const [hubReload, setHubReload] = useState(0);                          // bumps to reload the hub after an upload
   const [loadingInit, setLoadingInit] = useState(true);
   const [flashId, setFlashId] = useState(searchParams.get('highlight') || null);
@@ -242,6 +243,7 @@ export default function Documents() {
   const goToDocs = (mod) => {
     setSelectedModule(mod);
     setHub({ packs: 0, files: 0, latest: null });
+    setHubCategory('notes');
     setView('docs');
   };
 
@@ -331,10 +333,10 @@ export default function Documents() {
       </Hero>
 
       <DocumentHub role="teacher" classId={selectedClass?._id} courseId={selectedModule?._id}
-        reloadKey={hubReload} highlightId={flashId} onCreate={() => setModal(true)} onLoaded={setHub} />
+        reloadKey={hubReload} highlightId={flashId} onCreate={() => setModal(true)} onLoaded={setHub} onCategoryChange={setHubCategory} />
 
       <UploadModal isOpen={modal} onClose={() => setModal(false)} teacherClasses={teacherClasses}
-        onSuccess={() => setHubReload(n => n + 1)} presetClass={selectedClass} presetModule={selectedModule} />
+        onSuccess={() => setHubReload(n => n + 1)} presetClass={selectedClass} presetModule={selectedModule} presetCategory={hubCategory} />
     </div>
   );
 }
