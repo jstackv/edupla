@@ -389,9 +389,48 @@ function EditPackModal({ pack, onClose, onDone }) {
   );
 }
 
+/* ── Category tabs: one big colourful tab per kind of document ─────────── */
+function CategoryTabs({ keys, value, onChange, counts }) {
+  return (
+    <div role="tablist" aria-label="Document category"
+      className="flex gap-3 overflow-x-auto pb-2 pt-1 -mx-1 px-1" style={{ scrollSnapType: 'x proximity' }}>
+      {keys.map(key => {
+        const c = categoryMeta(key);
+        const on = value === key;
+        const n = counts[key] || 0;
+        return (
+          <button key={key} type="button" role="tab" aria-selected={on} onClick={() => onChange(key)}
+            className="relative flex-1 min-w-[150px] sm:min-w-[165px] flex items-center gap-3 rounded-2xl px-3.5 py-3 text-left transition-all active:scale-95"
+            style={{
+              scrollSnapAlign: 'start',
+              ...(on
+                ? { background: `linear-gradient(135deg, ${c.a}, ${c.b})`, color: '#fff', border: `1px solid ${c.a}`, boxShadow: `0 16px 30px -14px ${c.a}`, transform: 'translateY(-2px)' }
+                : { background: `linear-gradient(135deg, ${c.a}14, transparent 70%)`, color: 'var(--text-primary)', border: `1px solid ${c.a}40` }),
+            }}>
+            <span className="w-10 h-10 rounded-xl flex items-center justify-center flex-shrink-0"
+              style={on ? { background: 'rgba(255,255,255,0.22)', color: '#fff' } : { background: `${c.a}26`, color: c.a }}>
+              <c.Icon className="w-5 h-5" />
+            </span>
+            <span className="min-w-0 flex-1">
+              <span className="block font-extrabold text-sm leading-tight truncate">{c.label}</span>
+              <span className="block text-[11px] mt-0.5" style={{ opacity: on ? 0.9 : 0.7 }}>
+                {n === 0 ? 'Nothing yet' : `${n} pack${n === 1 ? '' : 's'}`}
+              </span>
+            </span>
+            {n > 0 && (
+              <span className="text-xs font-extrabold px-2 py-0.5 rounded-full flex-shrink-0"
+                style={on ? { background: 'rgba(255,255,255,0.25)', color: '#fff' } : { background: `${c.a}26`, color: c.a }}>{n}</span>
+            )}
+          </button>
+        );
+      })}
+    </div>
+  );
+}
+
 /* ── One pack ───────────────────────────────────────────────────────────── */
-function PackCard({ pack, isTeacher, defaultOpen, highlighted, handlers }) {
-  const [open, setOpen] = useState(defaultOpen);
+function PackCard({ pack, isTeacher, highlighted, handlers }) {
+  const [open, setOpen] = useState(!!highlighted);   // packs start collapsed; a notification link opens its pack
   const theme = categoryMeta(pack.category);
   const exts = [...new Set(pack.files.map(f => ((f.original_name || '').split('.').pop() || '').toUpperCase()).filter(Boolean))].slice(0, 4);
   useEffect(() => { if (highlighted) setOpen(true); }, [highlighted]);
@@ -440,39 +479,43 @@ function PackCard({ pack, isTeacher, defaultOpen, highlighted, handlers }) {
           </div>
 
           <div className="flex flex-col sm:flex-row items-end sm:items-center gap-2 flex-shrink-0">
-            <button type="button" onClick={() => handlers.downloadPack(pack)} disabled={!pack.file_count}
-              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-sm font-bold text-white transition-all hover:-translate-y-0.5 active:scale-95 disabled:opacity-50"
-              style={{ background: `linear-gradient(135deg, ${theme.a}, ${theme.b})`, boxShadow: `0 8px 18px -8px ${theme.a}` }}>
-              <Archive className="w-4 h-4" /> <span className="hidden sm:inline">Download pack</span><span className="sm:hidden">ZIP</span>
-            </button>
-            <button type="button" onClick={() => setOpen(o => !o)} aria-label="Toggle files"
-              className="p-2 rounded-xl transition-all" style={ghostBtn}>
+            <button type="button" onClick={() => setOpen(o => !o)} aria-expanded={open}
+              className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl text-sm font-extrabold text-white transition-all hover:-translate-y-0.5 active:scale-95"
+              style={{ background: `linear-gradient(135deg, ${theme.a}, ${theme.b})`, boxShadow: `0 10px 20px -10px ${theme.a}` }}>
+              <span>{open ? 'Hide' : 'Show'} {theme.label}</span>
               <ChevronDown className="w-4 h-4 transition-transform" style={{ transform: open ? 'rotate(180deg)' : 'none' }} />
             </button>
+            {/* "Download All" only makes sense when there is more than one file */}
+            {pack.file_count > 1 && (
+              <button type="button" onClick={() => handlers.downloadPack(pack)}
+                className="inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-xl text-sm font-bold transition-all hover:-translate-y-0.5 active:scale-95"
+                style={{ background: `${theme.a}1f`, color: theme.a, border: `1px solid ${theme.a}55` }}>
+                <Archive className="w-4 h-4" /> Download All
+              </button>
+            )}
           </div>
         </div>
-
-        {isTeacher && (
-          <div className="flex flex-wrap items-center gap-2 mt-3 pl-1.5 sm:pl-[4.6rem]">
-            <button type="button" onClick={() => handlers.addFiles(pack)}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold" style={{ background: `${theme.a}22`, color: theme.a }}>
-              <Plus className="w-3.5 h-3.5" /> Add files
-            </button>
-            <button type="button" onClick={() => handlers.editPack(pack)}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold" style={ghostBtn}>
-              <Edit2 className="w-3.5 h-3.5" /> Rename
-            </button>
-            <button type="button" onClick={() => handlers.deletePack(pack)}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold text-red-500 hover:bg-red-500/10">
-              <Trash2 className="w-3.5 h-3.5" /> Delete pack
-            </button>
-          </div>
-        )}
       </div>
 
       {/* files */}
       {open && (
-        <div className="px-3 sm:px-4 pb-4 pt-1">
+        <div className="px-3 sm:px-4 pb-4 pt-3">
+          {isTeacher && (
+            <div className="flex flex-wrap items-center gap-2 mb-3">
+              <button type="button" onClick={() => handlers.addFiles(pack)}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold" style={{ background: `${theme.a}22`, color: theme.a }}>
+                <Plus className="w-3.5 h-3.5" /> Add files
+              </button>
+              <button type="button" onClick={() => handlers.editPack(pack)}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold" style={ghostBtn}>
+                <Edit2 className="w-3.5 h-3.5" /> Edit pack
+              </button>
+              <button type="button" onClick={() => handlers.deletePack(pack)}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold text-red-500 hover:bg-red-500/10">
+                <Trash2 className="w-3.5 h-3.5" /> Delete pack
+              </button>
+            </div>
+          )}
           {pack.files.length === 0 ? (
             <p className="text-sm text-muted text-center py-5">
               {isTeacher ? 'This pack is empty — add files to share them with students.' : 'No files in this pack yet.'}
@@ -525,7 +568,7 @@ export default function DocumentHub({
   const [packs, setPacks] = useState([]);
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState('');
-  const [cat, setCat] = useState('all');             // category filter chip
+  const [cat, setCat] = useState('notes');           // active category tab — Notes first
   const [viewing, setViewing] = useState(null);
   const [addTo, setAddTo] = useState(null);
   const [renaming, setRenaming] = useState(null);
@@ -565,11 +608,14 @@ export default function DocumentHub({
   // A notification may point at a pack, or (older ones) at a single file in it.
   const isHighlighted = (p) => !!highlightId && (String(p.id) === String(highlightId) || p.files.some(f => String(f.id) === String(highlightId)));
   const highlightedPackId = packs.find(isHighlighted)?.id || null;
+  // …and make sure the tab holding that pack is the active one before scrolling to it.
+  const highlightedCat = packs.find(isHighlighted)?.category;
+  useEffect(() => { if (highlightedCat) setCat(highlightedCat); }, [highlightedCat, highlightedPackId]);
   useEffect(() => {
     if (!highlightedPackId || loading) return;
     const el = document.getElementById(`pack-${highlightedPackId}`);
     if (el) el.scrollIntoView({ behavior: 'smooth', block: 'center' });
-  }, [highlightedPackId, loading]);
+  }, [highlightedPackId, loading, cat]);
 
   const downloadPack = (pack) => {
     // A normal browser download of the streamed ZIP (the token rides in the URL
@@ -613,7 +659,21 @@ export default function DocumentHub({
     finally { setBusy(false); }
   };
 
-  const visiblePacks = cat === 'all' ? packs : packs.filter(p => p.category === cat);
+  const catCounts = {};
+  packs.forEach(p => { catCounts[p.category] = (catCounts[p.category] || 0) + 1; });
+  const presentKeys = DOC_CATEGORIES.map(c => c.key).filter(k => catCounts[k]);
+  const tabKeys = isTeacher ? DOC_CATEGORIES.map(c => c.key) : presentKeys;
+  const visiblePacks = packs.filter(p => p.category === cat);
+
+  // If the active tab has nothing (e.g. the only Notes pack was removed, or a search
+  // matches another kind), move to the first kind that does — Notes preferred.
+  const presentSig = presentKeys.join(',');
+  useEffect(() => {
+    if (loading || !presentKeys.length || presentKeys.includes(cat)) return;
+    if (isTeacher && !search) return;           // teachers may sit on an empty tab to add to it
+    setCat(presentKeys.includes('notes') ? 'notes' : presentKeys[0]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [loading, presentSig, search, isTeacher]);
 
   return (
     <div className="space-y-4">
@@ -623,27 +683,8 @@ export default function DocumentHub({
           style={{ paddingLeft: '2.6rem', borderRadius: 18 }} placeholder="Search packs and files…" />
       </div>
 
-      {/* Category filter — only the categories that actually have packs */}
-      {packs.length > 0 && (() => {
-        const present = DOC_CATEGORIES.filter(c => packs.some(p => p.category === c.key));
-        if (present.length < 2) return null;
-        const chip = (key, label, n, color) => {
-          const on = cat === key;
-          return (
-            <button key={key} type="button" onClick={() => setCat(key)}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-bold transition-all"
-              style={on ? { background: color, color: '#fff', boxShadow: `0 6px 14px -8px ${color}` } : { background: 'var(--card-bg)', color: 'var(--text-secondary)', border: '1px solid var(--card-border)' }}>
-              {label} <span className="opacity-80">{n}</span>
-            </button>
-          );
-        };
-        return (
-          <div className="flex flex-wrap gap-2">
-            {chip('all', 'All', packs.length, '#ea580c')}
-            {present.map(c => chip(c.key, c.label, packs.filter(p => p.category === c.key).length, c.a))}
-          </div>
-        );
-      })()}
+      {/* Category tabs — students see the kinds that have something; teachers see all five */}
+      {tabKeys.length > 0 && <CategoryTabs keys={tabKeys} value={cat} onChange={setCat} counts={catCounts} />}
 
       {loading ? (
         <div className="space-y-3">{[0, 1].map(i => <div key={i} className="h-28 rounded-3xl animate-pulse" style={{ background: 'var(--card-bg)', border: '1px solid var(--card-border)' }} />)}</div>
@@ -654,11 +695,11 @@ export default function DocumentHub({
             <PackageOpen className="w-8 h-8" />
           </div>
           <h3 className="font-display font-extrabold text-lg" style={{ color: 'var(--text-primary)' }}>
-            {search ? 'No packs match your search' : cat !== 'all' ? `No ${categoryMeta(cat).label} yet` : 'Nothing shared in this module yet'}
+            {search ? 'No packs match your search' : packs.length > 0 ? `No ${categoryMeta(cat).label} yet` : 'Nothing shared in this module yet'}
           </h3>
           <p className="text-sm text-muted mt-1 max-w-md mx-auto">
             {search ? `Nothing matches “${search}”.`
-              : cat !== 'all' ? 'Try another category.'
+              : packs.length > 0 ? `Create a pack to share ${categoryMeta(cat).label} with your students.`
               : isTeacher ? 'Create a pack to share notes, assessments, marking schemes, model questions or past papers with your students — several files at once.'
               : 'When your teacher shares notes, assessments, marking schemes, model questions or past papers for this module, they will appear here.'}
           </p>
@@ -672,9 +713,8 @@ export default function DocumentHub({
         </div>
       ) : (
         <div className="space-y-4">
-          {visiblePacks.map((p, i) => (
+          {visiblePacks.map((p) => (
             <PackCard key={p.id} pack={p} isTeacher={isTeacher} handlers={handlers}
-              defaultOpen={i < 2 || isHighlighted(p)}
               highlighted={isHighlighted(p)} />
           ))}
         </div>
