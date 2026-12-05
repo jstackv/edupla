@@ -67,14 +67,25 @@ const teacherMayPost = async (teacherId, classId, courseId) => {
   return !!(teacherClass || teacherCourse);
 };
 
-// Removes a stored file from Cloudinary (best effort).
+// Removes a stored file from Cloudinary (best effort, never throws).
+// Cloudinary only deletes a file when the resource type matches how it was
+// stored, and answers "not found" otherwise — so if the expected type misses we
+// try the others instead of silently leaving the file behind. `invalidate`
+// also clears it from the CDN cache so an old link stops working at once.
 const destroyCloudFile = async (doc) => {
-  if (!doc?.filename) return;
-  try {
-    await cloudinary.uploader.destroy(doc.filename, { resource_type: getResourceType(doc.original_name, doc.mime_type) });
-  } catch (cloudErr) {
-    console.error('Cloudinary delete error:', cloudErr.message);
+  if (!doc?.filename) return false;
+  const expected = getResourceType(doc.original_name, doc.mime_type);
+  const order = [expected, ...['image', 'raw', 'video'].filter(t => t !== expected)];
+  for (const type of order) {
+    try {
+      const result = await cloudinary.uploader.destroy(doc.filename, { resource_type: type, invalidate: true });
+      if (result?.result === 'ok') return true;
+    } catch (cloudErr) {
+      console.error(`Cloudinary delete error (${type}):`, cloudErr.message);
+    }
   }
+  console.warn(`Cloudinary: "${doc.filename}" was not found to delete (already gone, or never stored).`);
+  return false;
 };
 
 const getDocuments = async (req, res) => {

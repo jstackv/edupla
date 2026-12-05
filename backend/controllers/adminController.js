@@ -1,7 +1,7 @@
 const mongoose = require('mongoose');
 const bcrypt = require('bcryptjs');
 const {
-  User, Class, Assignment, Document, Announcement, Level, Trade, Submission, ProgramConfig, ReportConfig,
+  User, Class, Assignment, Document, DocumentPack, Announcement, Level, Trade, Submission, ProgramConfig, ReportConfig,
   DiscussionGroup, ClassCollaboration, DirectMessage,
 } = require('../models/db');
 const { cloudinary, getResourceType } = require('../middleware/upload');
@@ -48,6 +48,7 @@ async function cascadeDeleteClassContent(classId) {
   await Promise.all(documents.map(d => d.filename
     ? destroyFile(d.filename, getResourceType(d.original_name, d.mime_type)) : Promise.resolve()));
   await Document.deleteMany({ class_id: classId });
+  await DocumentPack.deleteMany({ class_id: classId });   // the (now empty) packs that held those files
 
   const assignmentIds = assignments.map(a => a._id);
   await Promise.all(assignments.flatMap(a => allStoredFiles(a, 'attachments')

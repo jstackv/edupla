@@ -2,6 +2,8 @@ const router = require('express').Router();
 const crypto = require('crypto');
 const { isAuthenticated } = require('../middleware/auth');
 const { cloudinary, getResourceType } = require('../middleware/upload');
+const { Document } = require('../models/db');
+const { destroyCloudFile } = require('../controllers/documentController');
 
 // POST /api/uploads/sign  { files: [{ name, type }] }
 //
@@ -45,6 +47,29 @@ router.post('/sign', isAuthenticated, (req, res) => {
       };
     });
     res.json({ uploads });
+  } catch (err) {
+    res.status(500).json({ message: err.message });
+  }
+});
+
+// POST /api/uploads/discard  { files: [{ filename, original_name, mime_type }] }
+//
+// The browser uploads straight to Cloudinary BEFORE the API records the file. If
+// the API call then fails (network drop, validation error…), those uploads would
+// sit in Cloudinary forever. The page calls this to throw them away. Only files in
+// edupla/documents/ that NO document record uses can be discarded, so it can never
+// remove a file that is actually shared.
+router.post('/discard', isAuthenticated, async (req, res) => {
+  try {
+    const files = (Array.isArray(req.body?.files) ? req.body.files : []).slice(0, MAX_SIGN_FILES);
+    let removed = 0;
+    for (const f of files) {
+      const id = String(f?.filename || '');
+      if (!/^edupla\/documents\/[\w.-]+$/.test(id) || id.includes('..')) continue;
+      if (await Document.exists({ filename: id })) continue;
+      if (await destroyCloudFile({ filename: id, original_name: f.original_name, mime_type: f.mime_type })) removed++;
+    }
+    res.json({ removed });
   } catch (err) {
     res.status(500).json({ message: err.message });
   }
