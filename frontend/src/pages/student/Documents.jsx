@@ -6,6 +6,7 @@ import Pagination from '../../components/common/Pagination';
 import FileViewer, { downloadFile } from '../../components/common/FileViewer';
 import Modal from '../../components/common/Modal';
 import MaterialTabs from '../../components/common/MaterialTabs';
+import AssessmentPacks from '../../components/common/AssessmentPacks';
 import { Hero, HeroButton, StatTile, SelectCard, SectionLabel, EmptyPanel, Loader, brandWith, workspaceStyle } from '../../components/common/WorkspaceUI';
 import {
   Search, FileText, Download, Eye, BookOpen, ChevronRight,
@@ -587,6 +588,19 @@ export default function StudentDocuments() {
 
   useEffect(() => { fetchDocs(); }, [fetchDocs]);
 
+  /* ── Assessment Hub: the hub scrolls to the pack itself; we just clear the highlight ── */
+  useEffect(() => {
+    if (tab !== 'assessment' || !flashId || view !== 'docs') return;
+    const t = setTimeout(() => {
+      setFlashId(null);
+      const next = new URLSearchParams(searchParams);
+      ['highlight', 'courseId', 'classId', 'tab'].forEach(k => next.delete(k));
+      setSearchParams(next, { replace: true });
+    }, 5000);
+    return () => clearTimeout(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [tab, flashId, view]);
+
   /* ── jump to & highlight the document a notification pointed to ── */
   useEffect(() => {
     if (!flashId || loading || !documents.length) return;
@@ -763,12 +777,12 @@ export default function StudentDocuments() {
 
       <Hero tone={studyTone}
         onBack={() => { setView('modules'); setDocuments([]); setFilterType('all'); setSortOrder('newest'); }}
-        eyebrow={`${tab === 'assessment' ? 'Assessment material' : 'Notes'}${viewingClass ? ' · other class' : ''}`} title={selectedModule?.name}
+        eyebrow={`${tab === 'assessment' ? 'Assessment Hub' : 'Notes'}${viewingClass ? ' · other class' : ''}`} title={selectedModule?.name}
         subtitle={`${activeClass?.name || ''}${selectedModule?.teacher_id?.name ? ` · ${selectedModule.teacher_id.name}` : ''}`}
         trail={['Study Material', activeClass?.name, selectedModule?.code || selectedModule?.name].filter(Boolean)}>
         <div className="grid grid-cols-2 md:grid-cols-3 gap-3 mt-5">
-          <StatTile icon={tab === 'assessment' ? ClipboardCheck : FileText} label={tab === 'assessment' ? 'Assessment files available' : 'Notes available'} value={loading ? '…' : total} />
-          <StatTile icon={Sparkles} label="New to you (this page)" value={loading ? '…' : documents.filter(d => !seenIds.has(d.id)).length} />
+          <StatTile icon={tab === 'assessment' ? ClipboardCheck : FileText} label={tab === 'assessment' ? 'Assessment packs' : 'Notes available'} value={loading ? '…' : tab === 'assessment' ? counts.assessment : total} />
+          <StatTile icon={tab === 'assessment' ? FileText : Sparkles} label={tab === 'assessment' ? 'Files in the hub' : 'New to you (this page)'} value={loading ? '…' : tab === 'assessment' ? total : documents.filter(d => !seenIds.has(d.id)).length} />
           <StatTile icon={Clock} label="Latest upload" value={loading || !documents.length ? '—' : timeAgo(documents.reduce((a, b) => (new Date(a.created_at) > new Date(b.created_at) ? a : b)).created_at)} />
         </div>
       </Hero>
@@ -776,6 +790,11 @@ export default function StudentDocuments() {
       {/* Two sides: Notes | Assessment material */}
       <MaterialTabs value={tab} onChange={switchTab} counts={counts} accent={col.accent} />
 
+      {tab === 'assessment' ? (
+        /* Assessment Hub: named packs — open a pack, preview/download a file, or download the whole pack as a ZIP */
+        <AssessmentPacks role="student" classId={viewingClass?.id} courseId={selectedModule?._id} highlightId={flashId}
+          onLoaded={(n) => setCounts(c => ({ ...c, assessment: n }))} />
+      ) : (<>
       {/* Toolbar */}
       <div style={{ display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap' }}>
         <div style={{ flex: 1, minWidth: 200 }}>
@@ -867,6 +886,7 @@ export default function StudentDocuments() {
       {total > 24 && (
         <Pagination page={page} totalPages={Math.ceil(total / 24)} onPageChange={setPage} />
       )}
+      </>)}
 
       {viewingFile && <FileViewer file={viewingFile} onClose={() => setViewingFile(null)} />}
       <style>{`@keyframes fadeSlide { from { opacity:0; transform:translateY(8px); } to { opacity:1; transform:translateY(0); } } @keyframes spin { to { transform:rotate(360deg); } }`}</style>

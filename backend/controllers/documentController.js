@@ -1,5 +1,5 @@
 const mongoose = require('mongoose');
-const { Document, Class, Course, User } = require('../models/db');
+const { Document, DocumentPack, Class, Course, User } = require('../models/db');
 const { cloudinary, getResourceType } = require('../middleware/upload');
 const { notifyDocumentPosted } = require('../services/emailService');
 const { createInAppNotification, getStudentEmails, getTeacherEmail } = require('../services/notificationHelpers');
@@ -15,42 +15,77 @@ const categoryFilter = (c) => {
   return {}; // no category asked for -> everything (keeps older callers working)
 };
 
+// Scope = WHICH documents (or packs) this user may see — by role, class and
+// module — before search/category are applied. Throws {status, message} when
+// a student asks for a class they may not browse.
+const buildScope = async (req) => {
+  const { classId, courseId } = req.query;
+  const userId = new mongoose.Types.ObjectId(req.session.user.id);
+  const role = req.session.user.role;
+  const scope = {};
+  if (classId)  scope.class_id  = new mongoose.Types.ObjectId(classId);
+  if (courseId) scope.course_id = new mongoose.Types.ObjectId(courseId);
+
+  if (role === 'teacher') {
+    scope.teacher_id = userId;
+  } else if (role === 'student') {
+    // Student: by default, only docs from the student's OWN class(es). An
+    // explicit `classId` lets them deliberately browse a lower-level class
+    // of the same trade instead (the "View other contents" picker on the
+    // frontend) — validated against getAccessibleClassIds so a student
+    // can't just pass an arbitrary id.
+    let targetClassIds;
+    if (classId) {
+      const accessibleIds = await getAccessibleClassIds(userId);
+      if (!accessibleIds.includes(String(classId))) {
+        const err = new Error('You do not have access to that class.');
+        err.status = 403;
+        throw err;
+      }
+      targetClassIds = [new mongoose.Types.ObjectId(classId)];
+    } else {
+      const myClasses = await Class.find({ students: userId }, '_id').lean();
+      targetClassIds = myClasses.map(c => c._id);
+    }
+    scope.class_id = { $in: targetClassIds };
+  }
+  // Admin: all documents (scope stays as built from classId / courseId).
+  return scope;
+};
+
+// A teacher may post into a class because they're its class teacher / a
+// co-teacher, OR because they're the assigned teacher of the specific MODULE —
+// e.g. a subject teacher who isn't the class teacher.
+const teacherMayPost = async (teacherId, classId, courseId) => {
+  if (!classId) return true;
+  const [teacherClass, teacherCourse] = await Promise.all([
+    Class.findOne({ _id: classId, $or: [{ teacher_id: teacherId }, { extra_teachers: teacherId }] }).lean(),
+    courseId
+      ? Course.findOne({ _id: courseId, teacher_id: teacherId, $or: [{ class_id: classId }, { class_ids: classId }] }).lean()
+      : null,
+  ]);
+  return !!(teacherClass || teacherCourse);
+};
+
+// Removes a stored file from Cloudinary (best effort).
+const destroyCloudFile = async (doc) => {
+  if (!doc?.filename) return;
+  try {
+    await cloudinary.uploader.destroy(doc.filename, { resource_type: getResourceType(doc.original_name, doc.mime_type) });
+  } catch (cloudErr) {
+    console.error('Cloudinary delete error:', cloudErr.message);
+  }
+};
+
 const getDocuments = async (req, res) => {
   try {
-    const { search = '', page = 1, limit = 10, classId, courseId, category } = req.query;
+    const { search = '', page = 1, limit = 10, category } = req.query;
     const skip = (page - 1) * limit;
-    const userId = new mongoose.Types.ObjectId(req.session.user.id);
-    const role = req.session.user.role;
     const searchRegex = new RegExp(search, 'i');
 
-    // Scope = WHICH documents this user may see (role / class / module),
-    // before search and category are applied.
-    const scope = {};
-    if (classId)  scope.class_id  = new mongoose.Types.ObjectId(classId);
-    if (courseId) scope.course_id = new mongoose.Types.ObjectId(courseId);
-
-    if (role === 'teacher') {
-      scope.teacher_id = userId;
-    } else if (role === 'student') {
-      // Student: by default, only docs from the student's OWN class(es). An
-      // explicit `classId` lets them deliberately browse a lower-level class
-      // of the same trade instead (the "View other contents" picker on the
-      // frontend) — validated against getAccessibleClassIds so a student
-      // can't just pass an arbitrary id.
-      let targetClassIds;
-      if (classId) {
-        const accessibleIds = await getAccessibleClassIds(userId);
-        if (!accessibleIds.includes(String(classId))) {
-          return res.status(403).json({ message: 'You do not have access to that class.' });
-        }
-        targetClassIds = [new mongoose.Types.ObjectId(classId)];
-      } else {
-        const myClasses = await Class.find({ students: userId }, '_id').lean();
-        targetClassIds = myClasses.map(c => c._id);
-      }
-      scope.class_id = { $in: targetClassIds };
-    }
-    // Admin: all documents (scope stays as built from classId / courseId).
+    let scope;
+    try { scope = await buildScope(req); }
+    catch (e) { if (e.status) return res.status(e.status).json({ message: e.message }); throw e; }
 
     const filter = {
       ...scope,
@@ -65,9 +100,14 @@ const getDocuments = async (req, res) => {
       Document.countDocuments(filter),
       // Per-category totals for the whole scope (ignores search/category) —
       // drives the count badges on the Notes / Assessment material tabs.
+      // For assessment material the unit is the PACK (a document without a
+      // pack yet counts as a pack of its own), so the tab badge matches what
+      // the Assessment Hub shows.
       Document.aggregate([
         { $match: scope },
-        { $group: { _id: { $cond: [{ $eq: ['$category', 'assessment'] }, 'assessment', 'note'] }, n: { $sum: 1 } } },
+        { $addFields: { _cat: { $cond: [{ $eq: ['$category', 'assessment'] }, 'assessment', 'note'] } } },
+        { $group: { _id: { cat: '$_cat', unit: { $cond: [{ $eq: ['$_cat', 'assessment'] }, { $ifNull: ['$pack_id', '$_id'] }, '$_id'] } } } },
+        { $group: { _id: '$_id.cat', n: { $sum: 1 } } },
       ]),
     ]);
 
@@ -97,29 +137,7 @@ const uploadDocument = async (req, res) => {
     const category = normaliseCategory(req.body.category);
     const isAssessment = category === 'assessment';
     if (!title) return res.status(400).json({ message: 'Title is required' });
-    // A teacher may post a note into a class either because they're the
-    // class teacher / a co-teacher of the WHOLE class, OR because they're
-    // the assigned teacher of the specific MODULE being posted to — e.g. a
-    // subject teacher who teaches "Website Development" in this class but
-    // isn't its class teacher. Only rejecting when neither is true means a
-    // module teacher can post to every module actually assigned to them,
-    // not just classes where they hold the class-teacher role.
-    if (classId) {
-      const [teacherClass, teacherCourse] = await Promise.all([
-        Class.findOne({
-          _id: classId,
-          $or: [{ teacher_id: req.session.user.id }, { extra_teachers: req.session.user.id }],
-        }).lean(),
-        courseId
-          ? Course.findOne({
-              _id: courseId,
-              teacher_id: req.session.user.id,
-              $or: [{ class_id: classId }, { class_ids: classId }],
-            }).lean()
-          : null,
-      ]);
-      if (!teacherClass && !teacherCourse) return res.status(403).json({ message: 'You are not assigned to this class.' });
-    }
+    if (!(await teacherMayPost(req.session.user.id, classId, courseId))) return res.status(403).json({ message: 'You are not assigned to this class.' });
     const doc = await Document.create({
       title, description, class_id: classId || null,
       course_id: courseId || null,
@@ -187,14 +205,8 @@ const deleteDocument = async (req, res) => {
   try {
     const doc = await Document.findOneAndDelete({ _id: req.params.id, teacher_id: req.session.user.id });
     if (!doc) return res.status(404).json({ message: 'Document not found' });
-    // Delete from Cloudinary
-    if (doc.filename) {
-      try {
-        await cloudinary.uploader.destroy(doc.filename, { resource_type: getResourceType(doc.original_name, doc.mime_type) });
-      } catch (cloudErr) {
-        console.error('Cloudinary delete error:', cloudErr.message);
-      }
-    }
+    await destroyCloudFile(doc);
+    if (doc.pack_id) await DocumentPack.updateOne({ _id: doc.pack_id }, { $set: { updated_at: new Date() } }).catch(() => {});
     res.json({ message: 'Document deleted' });
   } catch (err) { res.status(500).json({ message: err.message }); }
 };
@@ -246,4 +258,4 @@ const getOtherClasses = async (req, res) => {
   } catch (err) { res.status(500).json({ message: err.message }); }
 };
 
-module.exports = { getDocuments, uploadDocument, updateDocument, deleteDocument, downloadDocument, viewDocument, getOtherClasses };
+module.exports = { getDocuments, uploadDocument, updateDocument, deleteDocument, downloadDocument, viewDocument, getOtherClasses, buildScope, teacherMayPost, destroyCloudFile, normaliseCategory };

@@ -7,6 +7,7 @@ import ConfirmDialog from '../../components/common/ConfirmDialog';
 import Pagination from '../../components/common/Pagination';
 import FileViewer, { downloadFile } from '../../components/common/FileViewer';
 import MaterialTabs, { categoryLabel } from '../../components/common/MaterialTabs';
+import AssessmentPacks, { PackUploadForm } from '../../components/common/AssessmentPacks';
 import { Hero, HeroButton, StatTile, SelectCard, SectionLabel, EmptyPanel, Loader, brandWith, initialsOf, workspaceStyle } from '../../components/common/WorkspaceUI';
 import {
   Upload, FileText, Download, Eye, Edit2, Trash2,
@@ -22,20 +23,20 @@ function formatSize(bytes) {
 }
 
 const FILE_TYPE_CONFIG = {
-  pdf: { bg: 'bg-red-100 dark:bg-red-900/30', text: 'text-red-600', label: 'PDF' },
-  doc: { bg: 'bg-blue-100 dark:bg-blue-900/30', text: 'text-blue-600', label: 'DOC' },
-  docx: { bg: 'bg-blue-100 dark:bg-blue-900/30', text: 'text-blue-600', label: 'DOCX' },
-  xls: { bg: 'bg-emerald-100 dark:bg-emerald-900/30', text: 'text-emerald-600', label: 'XLS' },
+  pdf:  { bg: 'bg-red-100 dark:bg-red-900/30',    text: 'text-red-600',    label: 'PDF' },
+  doc:  { bg: 'bg-blue-100 dark:bg-blue-900/30',   text: 'text-blue-600',   label: 'DOC' },
+  docx: { bg: 'bg-blue-100 dark:bg-blue-900/30',   text: 'text-blue-600',   label: 'DOCX' },
+  xls:  { bg: 'bg-emerald-100 dark:bg-emerald-900/30', text: 'text-emerald-600', label: 'XLS' },
   xlsx: { bg: 'bg-emerald-100 dark:bg-emerald-900/30', text: 'text-emerald-600', label: 'XLSX' },
-  ppt: { bg: 'bg-orange-100 dark:bg-orange-900/30', text: 'text-orange-600', label: 'PPT' },
+  ppt:  { bg: 'bg-orange-100 dark:bg-orange-900/30', text: 'text-orange-600', label: 'PPT' },
   pptx: { bg: 'bg-orange-100 dark:bg-orange-900/30', text: 'text-orange-600', label: 'PPTX' },
-  png: { bg: 'bg-pink-100 dark:bg-pink-900/30', text: 'text-pink-600', label: 'IMG' },
-  jpg: { bg: 'bg-pink-100 dark:bg-pink-900/30', text: 'text-pink-600', label: 'IMG' },
-  jpeg: { bg: 'bg-pink-100 dark:bg-pink-900/30', text: 'text-pink-600', label: 'IMG' },
-  zip: { bg: 'bg-amber-100 dark:bg-amber-900/30', text: 'text-amber-600', label: 'ZIP' },
-  txt: { bg: 'bg-slate-100 dark:bg-slate-900/30', text: 'text-slate-600', label: 'TXT' },
-  mp4: { bg: 'bg-orange-100 dark:bg-orange-900/30', text: 'text-orange-600', label: 'VID' },
-  mp3: { bg: 'bg-cyan-100 dark:bg-cyan-900/30', text: 'text-cyan-600', label: 'AUD' },
+  png:  { bg: 'bg-pink-100 dark:bg-pink-900/30',   text: 'text-pink-600',   label: 'IMG' },
+  jpg:  { bg: 'bg-pink-100 dark:bg-pink-900/30',   text: 'text-pink-600',   label: 'IMG' },
+  jpeg: { bg: 'bg-pink-100 dark:bg-pink-900/30',   text: 'text-pink-600',   label: 'IMG' },
+  zip:  { bg: 'bg-amber-100 dark:bg-amber-900/30', text: 'text-amber-600',  label: 'ZIP' },
+  txt:  { bg: 'bg-slate-100 dark:bg-slate-900/30', text: 'text-slate-600',  label: 'TXT' },
+  mp4:  { bg: 'bg-orange-100 dark:bg-orange-900/30', text: 'text-orange-600', label: 'VID' },
+  mp3:  { bg: 'bg-cyan-100 dark:bg-cyan-900/30',   text: 'text-cyan-600',   label: 'AUD' },
 };
 
 function FileIcon({ name }) {
@@ -101,7 +102,7 @@ function UploadModal({ isOpen, onClose, teacherClasses, onSuccess, presetClass, 
   }, [isOpen, presetClass, presetModule, presetCategory]);
 
   const isAssessment = category === 'assessment';
-  const noun = isAssessment ? 'assessment material' : 'note';
+  const noun = isAssessment ? 'assessment pack' : 'note';
 
   const reset = () => { setForm({ title: '', description: '' }); setFile(null); };
   const handleClose = () => { reset(); onClose(); };
@@ -130,13 +131,14 @@ function UploadModal({ isOpen, onClose, teacherClasses, onSuccess, presetClass, 
   const stepLabels = ['Select class', 'Select module', `Upload ${noun}`];
 
   return (
-    <Modal isOpen={isOpen} onClose={handleClose} title={isAssessment ? 'Upload Assessment Material' : 'Upload Note'}>
+    <Modal isOpen={isOpen} onClose={handleClose} title={isAssessment ? 'Create Assessment Pack' : 'Upload Note'}>
       {/* Step indicator */}
       <div className="flex items-center gap-2 mb-6">
         {[1, 2, 3].map((s, i) => (
           <div key={s} className="flex items-center gap-2 flex-1">
-            <div className={`flex items-center justify-center w-7 h-7 rounded-full text-xs font-bold flex-shrink-0 transition-colors ${step > s ? 'bg-green-500 text-white' : step === s ? 'bg-primary-600 text-white' : 'bg-surface-100 text-muted'
-              }`}>{step > s ? '✓' : s}</div>
+            <div className={`flex items-center justify-center w-7 h-7 rounded-full text-xs font-bold flex-shrink-0 transition-colors ${
+              step > s ? 'bg-green-500 text-white' : step === s ? 'bg-primary-600 text-white' : 'bg-surface-100 text-muted'
+            }`}>{step > s ? '✓' : s}</div>
             {i < 2 && <div className={`flex-1 h-0.5 rounded transition-colors ${step > s ? 'bg-green-400' : step === s ? 'bg-primary-300' : 'bg-surface-100'}`} />}
           </div>
         ))}
@@ -212,7 +214,7 @@ function UploadModal({ isOpen, onClose, teacherClasses, onSuccess, presetClass, 
 
       {/* ── Step 3: Note details + file ── */}
       {step === 3 && (
-        <form onSubmit={handleUpload} className="space-y-4">
+        <div className="space-y-4">
           {/* Module context pill */}
           <div className="flex items-center gap-2 px-3 py-2 rounded-xl text-xs font-semibold"
             style={{ background: 'var(--surface-50, var(--card-bg))', border: '1px solid var(--card-border)' }}>
@@ -226,7 +228,7 @@ function UploadModal({ isOpen, onClose, teacherClasses, onSuccess, presetClass, 
           <div>
             <label className="label">Type *</label>
             <div className="grid grid-cols-2 gap-2">
-              {[['note', 'Note', FileText, 'Lesson notes, handouts'], ['assessment', 'Assessment material', ClipboardCheck, 'Assessment, marking scheme, model questions']].map(([key, label, Icon, hint]) => (
+              {[['note', 'Note', FileText, 'Lesson notes, handouts'], ['assessment', 'Assessment pack', ClipboardCheck, 'Several files in one named pack: assessment, marking scheme, model questions']].map(([key, label, Icon, hint]) => (
                 <button key={key} type="button" onClick={() => setCategory(key)}
                   className="flex items-start gap-2 px-3 py-2.5 rounded-xl text-left border-2 transition-all"
                   style={{
@@ -242,10 +244,15 @@ function UploadModal({ isOpen, onClose, teacherClasses, onSuccess, presetClass, 
               ))}
             </div>
           </div>
+          {isAssessment ? (
+            <PackUploadForm classId={selectedClass?._id} courseId={selectedModule?._id}
+              onSuccess={() => { reset(); onClose(); onSuccess(); }} onCancel={handleClose} />
+          ) : (
+          <form onSubmit={handleUpload} className="space-y-4">
           <div>
             <label className="label">Title *</label>
             <input value={form.title} onChange={e => setForm(f => ({ ...f, title: e.target.value }))}
-              className="input-field" placeholder={isAssessment ? 'e.g. End of term assessment, Marking scheme, Model questions' : 'Note title'} required autoFocus />
+              className="input-field" placeholder="Note title" required autoFocus />
           </div>
           <div>
             <label className="label">Description</label>
@@ -259,8 +266,9 @@ function UploadModal({ isOpen, onClose, teacherClasses, onSuccess, presetClass, 
               onDragLeave={() => setDragOver(false)}
               onDrop={e => { e.preventDefault(); setDragOver(false); const f = e.dataTransfer.files[0]; if (f) setFile(f); }}
               onClick={() => document.getElementById('doc-file-input').click()}
-              className={`border-2 border-dashed rounded-xl p-6 text-center cursor-pointer transition-all ${dragOver ? 'border-primary-500 bg-primary-50 dark:bg-primary-900/10' : 'hover:border-primary-400'
-                }`}
+              className={`border-2 border-dashed rounded-xl p-6 text-center cursor-pointer transition-all ${
+                dragOver ? 'border-primary-500 bg-primary-50 dark:bg-primary-900/10' : 'hover:border-primary-400'
+              }`}
               style={{ borderColor: dragOver ? undefined : 'var(--input-border)' }}>
               <input id="doc-file-input" type="file" className="hidden" onChange={e => setFile(e.target.files[0])} />
               {file ? (
@@ -292,7 +300,9 @@ function UploadModal({ isOpen, onClose, teacherClasses, onSuccess, presetClass, 
               </button>
             </div>
           </div>
-        </form>
+          </form>
+          )}
+        </div>
       )}
     </Modal>
   );
@@ -393,6 +403,20 @@ export default function Documents() {
 
   useEffect(() => { fetchDocs(); }, [fetchDocs]);
 
+  /* ── Assessment Hub: a notification points at a PACK — the hub scrolls to it,
+        here we only clear the highlight (and the URL params) after a few seconds ── */
+  useEffect(() => {
+    if (tab !== 'assessment' || !flashId || view !== 'docs') return;
+    const t = setTimeout(() => {
+      setFlashId(null);
+      const next = new URLSearchParams(searchParams);
+      next.delete('highlight'); next.delete('courseId'); next.delete('classId'); next.delete('tab');
+      setSearchParams(next, { replace: true });
+    }, 5000);
+    return () => clearTimeout(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [tab, flashId, view]);
+
   /* ── jump to & highlight the document a notification pointed to ── */
   useEffect(() => {
     if (!flashId || loading || !documents.length) return;
@@ -456,6 +480,7 @@ export default function Documents() {
   /* ── Classes view ── */
   const libTone = brandWith(FolderOpen);
   const [uploadCategory, setUploadCategory] = useState('note');
+  const [packReload, setPackReload] = useState(0); // bumps to make the Assessment Hub reload after an upload
   const openUpload = (cat) => { setUploadCategory(cat); setModal(true); };
   if (view === 'classes') {
     const totalModules = teacherClasses.reduce((n, c) => n + c.modules.length, 0);
@@ -491,7 +516,7 @@ export default function Documents() {
           )}
         </div>
 
-        <UploadModal isOpen={modal} onClose={() => setModal(false)} teacherClasses={teacherClasses} onSuccess={() => { }} presetCategory={uploadCategory} />
+        <UploadModal isOpen={modal} onClose={() => setModal(false)} teacherClasses={teacherClasses} onSuccess={() => {}} presetCategory={uploadCategory} />
       </div>
     );
   }
@@ -537,13 +562,15 @@ export default function Documents() {
   return (
     <div className="space-y-6 ws-root">
       <style>{workspaceStyle}</style>
-      <Hero tone={libTone} onBack={() => { setView('modules'); setDocuments([]); }} eyebrow={tab === 'assessment' ? 'Assessment material' : 'Notes & documents'} title={selectedModule?.name}
-        subtitle={`${selectedClass?.name || ''} · ${total} ${tab === 'assessment' ? 'assessment file' : 'note'}${total !== 1 ? 's' : ''} posted`}
+      <Hero tone={libTone} onBack={() => { setView('modules'); setDocuments([]); }} eyebrow={tab === 'assessment' ? 'Assessment Hub' : 'Notes & documents'} title={selectedModule?.name}
+        subtitle={tab === 'assessment'
+          ? `${selectedClass?.name || ''} · ${counts.assessment} pack${counts.assessment !== 1 ? 's' : ''} · ${total} file${total !== 1 ? 's' : ''} shared`
+          : `${selectedClass?.name || ''} · ${total} note${total !== 1 ? 's' : ''} posted`}
         trail={['Resource Library', selectedClass?.name, selectedModule?.code || selectedModule?.name].filter(Boolean)}
-        actions={<HeroButton primary icon={tab === 'assessment' ? ClipboardCheck : Upload} onClick={() => openUpload(tab)}>{tab === 'assessment' ? 'Upload Assessment Material' : 'Upload Note'}</HeroButton>}>
+        actions={<HeroButton primary icon={tab === 'assessment' ? ClipboardCheck : Upload} onClick={() => openUpload(tab)}>{tab === 'assessment' ? 'New Assessment Pack' : 'Upload Note'}</HeroButton>}>
         <div className="grid grid-cols-2 md:grid-cols-3 gap-3 mt-5">
-          <StatTile icon={tab === 'assessment' ? ClipboardCheck : FileText} label={tab === 'assessment' ? 'Assessment files posted' : 'Notes posted'} value={total} />
-          <StatTile icon={Download} label="Downloads (this page)" value={totalDownloads} />
+          <StatTile icon={tab === 'assessment' ? ClipboardCheck : FileText} label={tab === 'assessment' ? 'Assessment packs' : 'Notes posted'} value={tab === 'assessment' ? counts.assessment : total} />
+          <StatTile icon={tab === 'assessment' ? FileText : Download} label={tab === 'assessment' ? 'Files shared' : 'Downloads (this page)'} value={tab === 'assessment' ? total : totalDownloads} />
           <StatTile icon={Clock} label="Latest upload (this page)" value={latest} />
         </div>
       </Hero>
@@ -551,6 +578,11 @@ export default function Documents() {
       {/* Two sides: Notes | Assessment material */}
       <MaterialTabs value={tab} onChange={switchTab} counts={counts} accent={libTone.accent} />
 
+      {tab === 'assessment' ? (
+        <AssessmentPacks role="teacher" classId={selectedClass?._id} courseId={selectedModule?._id}
+          reloadKey={packReload} highlightId={flashId} onCreate={() => openUpload('assessment')}
+          onLoaded={(n) => setCounts(c => ({ ...c, assessment: n }))} />
+      ) : (<>
       {/* Search */}
       <div className="relative">
         <Search className="absolute left-4 top-1/2 -translate-y-1/2 w-4 h-4 text-muted" />
@@ -613,8 +645,9 @@ export default function Documents() {
       )}
 
       {total > 12 && <Pagination page={page} totalPages={Math.ceil(total / 12)} onPageChange={setPage} />}
+      </>)}
 
-      <UploadModal isOpen={modal} onClose={() => setModal(false)} teacherClasses={teacherClasses} onSuccess={fetchDocs} presetClass={selectedClass} presetModule={selectedModule} presetCategory={tab} />
+      <UploadModal isOpen={modal} onClose={() => setModal(false)} teacherClasses={teacherClasses} onSuccess={() => { fetchDocs(); setPackReload(n => n + 1); }} presetClass={selectedClass} presetModule={selectedModule} presetCategory={uploadCategory} />
 
       {/* Edit Modal */}
       <Modal isOpen={editModal} onClose={() => setEditModal(false)} title="Edit Material">

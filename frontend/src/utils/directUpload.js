@@ -7,7 +7,7 @@ import api from './api';
 // file descriptions are then sent to our API.
 export const MAX_FILE_BYTES = 100 * 1024 * 1024;
 
-export async function uploadFilesDirect(files, onProgress) {
+export async function uploadFilesDirect(files, onProgress, folder = 'assignments') {
   if (!files || files.length === 0) return [];
 
   const tooBig = files.find(f => f.size > MAX_FILE_BYTES);
@@ -15,6 +15,7 @@ export async function uploadFilesDirect(files, onProgress) {
 
   const { data } = await api.post('/uploads/sign', {
     files: files.map(f => ({ name: f.name, type: f.type })),
+    folder,
   });
   const total = files.reduce((n, f) => n + f.size, 0) || 1;
   const loaded = new Array(files.length).fill(0);

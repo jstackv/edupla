@@ -21,6 +21,9 @@ router.post('/sign', isAuthenticated, (req, res) => {
     if (!cloudName || !apiKey || !apiSecret) {
       return res.status(500).json({ message: 'File storage is not configured on the server.' });
     }
+    // Folder the files are stored under. Tasks use 'assignments' (default);
+    // assessment packs use 'documents'.
+    const folder = ['assignments', 'documents'].includes(req.body?.folder) ? req.body.folder : 'assignments';
     const files = Array.isArray(req.body?.files) ? req.body.files : [];
     if (!files.length) return res.status(400).json({ message: 'No files to upload.' });
     if (files.length > MAX_SIGN_FILES) {
@@ -30,7 +33,7 @@ router.post('/sign', isAuthenticated, (req, res) => {
     const timestamp = Math.round(Date.now() / 1000);
     const uploads = files.map((f) => {
       const resourceType = getResourceType(String(f?.name || ''), String(f?.type || ''));
-      const publicId = `edupla/assignments/${Date.now()}-${crypto.randomBytes(5).toString('hex')}`;
+      const publicId = `edupla/${folder}/${Date.now()}-${crypto.randomBytes(5).toString('hex')}`;
       const signature = cloudinary.utils.api_sign_request(
         { public_id: publicId, timestamp },
         apiSecret,

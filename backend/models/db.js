@@ -170,6 +170,10 @@ const documentSchema = new mongoose.Schema(
     // questions...). Documents created before this field existed have no
     // category and are treated as "note" everywhere (see documentController).
     category: { type: String, enum: ["note", "assessment"], default: "note" },
+    // Assessment material lives in named "packs" (see DocumentPack). Assessment
+    // documents created before packs existed have no pack_id; the packs list
+    // endpoint wraps each of them in a pack of its own the first time it is read.
+    pack_id: { type: mongoose.Schema.Types.ObjectId, ref: "DocumentPack", default: null },
   },
   { timestamps: { createdAt: "created_at", updatedAt: "updated_at" } },
 );
@@ -178,6 +182,7 @@ const documentSchema = new mongoose.Schema(
 documentSchema.index({ teacher_id: 1, created_at: -1 });
 documentSchema.index({ class_id: 1, created_at: -1 });
 documentSchema.index({ course_id: 1, category: 1, created_at: -1 });
+documentSchema.index({ pack_id: 1, created_at: 1 });
 
 // One uploaded file. Used for teacher attachments on a task and for the files
 // a student hands in. The legacy single-file fields (filename / original_name /
@@ -1278,7 +1283,27 @@ teacherDmConversationStateSchema.index(
 const AcademicYear = mongoose.model("AcademicYear", academicYearSchema);
 const User = mongoose.model("User", userSchema);
 const Class = mongoose.model("Class", classSchema);
+// A named bundle of assessment documents for one module of one class, e.g.
+// "Term 1 Assessment Pack" holding the assessment, its marking scheme and the
+// model questions. The documents themselves are Document rows with pack_id.
+const documentPackSchema = new mongoose.Schema(
+  {
+    name: { type: String, required: true, trim: true },
+    description: { type: String, default: "" },
+    class_id: { type: mongoose.Schema.Types.ObjectId, ref: "Class", default: null },
+    course_id: { type: mongoose.Schema.Types.ObjectId, ref: "Course", default: null },
+    teacher_id: { type: mongoose.Schema.Types.ObjectId, ref: "User", required: true },
+    // Set only for packs auto-created around a pre-existing assessment document.
+    legacy_doc_id: { type: mongoose.Schema.Types.ObjectId, default: undefined },
+  },
+  { timestamps: { createdAt: "created_at", updatedAt: "updated_at" } },
+);
+documentPackSchema.index({ class_id: 1, course_id: 1, updated_at: -1 });
+documentPackSchema.index({ teacher_id: 1, updated_at: -1 });
+documentPackSchema.index({ legacy_doc_id: 1 }, { unique: true, sparse: true });
+
 const Document = mongoose.model("Document", documentSchema);
+const DocumentPack = mongoose.model("DocumentPack", documentPackSchema);
 const Assignment = mongoose.model("Assignment", assignmentSchema);
 const Submission = mongoose.model("Submission", submissionSchema);
 const Announcement = mongoose.model("Announcement", announcementSchema);
@@ -1332,6 +1357,7 @@ module.exports = {
   User,
   Class,
   Document,
+  DocumentPack,
   Assignment,
   Submission,
   Announcement,

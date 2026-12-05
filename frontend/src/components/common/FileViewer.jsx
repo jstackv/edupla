@@ -15,7 +15,7 @@
 // none of which can attach an Authorization header. The token lives in
 // sessionStorage (per-tab), so we pass it through as a query param, which
 // the isAuthenticated middleware also accepts as a fallback.
-function withToken(path) {
+export function withToken(path) {
   if (!path) return path;
   const token = sessionStorage.getItem('token');
   if (!token) return path;
