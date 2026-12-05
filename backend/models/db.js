@@ -1290,6 +1290,13 @@ const documentPackSchema = new mongoose.Schema(
   {
     name: { type: String, required: true, trim: true },
     description: { type: String, default: "" },
+    // What the pack holds. Packs created before categories existed were all
+    // assessment packs, hence the "assessment" default.
+    category: {
+      type: String,
+      enum: ["notes", "assessment", "marking_scheme", "model_questions", "past_papers"],
+      default: "assessment",
+    },
     class_id: { type: mongoose.Schema.Types.ObjectId, ref: "Class", default: null },
     course_id: { type: mongoose.Schema.Types.ObjectId, ref: "Course", default: null },
     teacher_id: { type: mongoose.Schema.Types.ObjectId, ref: "User", required: true },

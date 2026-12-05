@@ -24,6 +24,17 @@ const { buildScope, teacherMayPost, destroyCloudFile } = require('./documentCont
 const MAX_PACK_FILES = 10; // per request (matches /uploads/sign)
 const PUBLIC_ID_RE = /^edupla\/documents\/[\w.-]+$/;
 
+// Every document now lives in a pack, and every pack has one category.
+const PACK_CATEGORIES = ['notes', 'assessment', 'marking_scheme', 'model_questions', 'past_papers'];
+const CATEGORY_LABELS = {
+  notes: 'Notes', assessment: 'Assessment', marking_scheme: 'Marking Scheme',
+  model_questions: 'Model Questions', past_papers: 'Past Papers',
+};
+const normalisePackCategory = (c, fallback = 'notes') => (PACK_CATEGORIES.includes(c) ? c : fallback);
+// The Document.category flag predates packs ('note' | 'assessment'); keep it in
+// step with the pack so older queries/counts stay meaningful.
+const docCategoryFor = (packCategory) => (packCategory === 'notes' ? 'note' : 'assessment');
+
 const escapeRegex = (str) => String(str || '').replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
 function isOurCloudinaryUrl(url) {
@@ -62,17 +73,19 @@ const docShape = (d) => ({
   pack_id: d.pack_id,
 });
 
-// Assessment documents uploaded before packs existed get a pack of their own
-// (named after the document) the first time they are read. Idempotent: the
-// unique legacy_doc_id index makes concurrent calls safe.
+// Documents uploaded before packs existed (notes AND assessment material) get a
+// pack of their own, named after the document, the first time they are read:
+// a note becomes a "Notes" pack, assessment material an "Assessment" pack.
+// Idempotent: the unique legacy_doc_id index makes concurrent calls safe.
 async function ensureLegacyPacks(scope) {
-  const orphans = await Document.find({ ...scope, category: 'assessment', pack_id: null }).lean();
+  const orphans = await Document.find({ ...scope, pack_id: null }).lean();
   for (const d of orphans) {
     let pack = await DocumentPack.findOne({ legacy_doc_id: d._id });
     if (!pack) {
       try {
         pack = await DocumentPack.create({
           name: d.title, description: d.description || '',
+          category: d.category === 'assessment' ? 'assessment' : 'notes',
           class_id: d.class_id || null, course_id: d.course_id || null,
           teacher_id: d.teacher_id, legacy_doc_id: d._id,
           created_at: d.created_at, updated_at: d.created_at,
@@ -101,7 +114,7 @@ const getPacks = async (req, res) => {
     if (search) {
       const rx = new RegExp(escapeRegex(search), 'i');
       const packIds = await Document.distinct('pack_id', {
-        ...scope, category: 'assessment', pack_id: { $ne: null },
+        ...scope, pack_id: { $ne: null },
         $or: [{ title: rx }, { original_name: rx }],
       });
       filter.$or = [{ name: rx }, { description: rx }, { _id: { $in: packIds } }];
@@ -121,6 +134,7 @@ const getPacks = async (req, res) => {
         id: p._id,
         name: p.name,
         description: p.description || '',
+        category: normalisePackCategory(p.category, 'assessment'),
         class_id: p.class_id?._id || null,
         class_name: p.class_id?.name || null,
         course_id: p.course_id?._id || null,
@@ -152,6 +166,8 @@ const createPack = async (req, res) => {
   try {
     const name = String(req.body.name || '').trim();
     const { description = '', classId, courseId } = req.body;
+    const category = normalisePackCategory(req.body.category);
+    const label = CATEGORY_LABELS[category];
     if (!name) return res.status(400).json({ message: 'Give the pack a name.' });
     const files = cleanFiles(req.body.files);
     if (!files.length) return res.status(400).json({ message: 'Add at least one file to the pack.' });
@@ -160,14 +176,14 @@ const createPack = async (req, res) => {
     }
 
     const pack = await DocumentPack.create({
-      name, description: String(description).trim(),
+      name, description: String(description).trim(), category,
       class_id: classId || null, course_id: courseId || null, teacher_id: req.session.user.id,
     });
     await Document.insertMany(files.map(f => ({
       title: f.title || titleFromName(f.original_name),
       description: '',
       class_id: classId || null, course_id: courseId || null,
-      category: 'assessment', pack_id: pack._id,
+      category: docCategoryFor(category), pack_id: pack._id,
       teacher_id: req.session.user.id,
       filename: f.filename, original_name: f.original_name,
       file_size: f.size || null, mime_type: f.mime_type, file_url: f.file_url,
@@ -187,8 +203,8 @@ const createPack = async (req, res) => {
         className = cls?.name || null;
       }
       await createInAppNotification({
-        title: 'New Assessment Pack: ' + name,
-        message: `${teacher?.name || 'Your teacher'} shared an assessment pack "${name}" (${files.length} file${files.length === 1 ? '' : 's'})${className ? ' in ' + className : ''}.`,
+        title: `New ${label}: ${name}`,
+        message: `${teacher?.name || 'Your teacher'} shared ${label} "${name}" (${files.length} file${files.length === 1 ? '' : 's'})${className ? ' in ' + className : ''}.`,
         type: 'info',
         classId: classId || null,
         teacherId: req.session.user.id,
@@ -201,12 +217,12 @@ const createPack = async (req, res) => {
           studentEmails, teacherEmail,
           documentTitle: name, className,
           teacherName: teacher?.name || 'Your teacher',
-          description, category: 'assessment',
+          description, category: category === 'notes' ? 'note' : 'assessment',
         }).catch(err => console.error('Email error:', err.message));
       }
     } catch (err) { console.error('Notification error (pack):', err.message); }
 
-    res.status(201).json({ message: 'Assessment pack created', id: pack._id });
+    res.status(201).json({ message: `${label} pack created`, id: pack._id });
   } catch (err) { res.status(500).json({ message: err.message }); }
 };
 
@@ -219,7 +235,10 @@ const updatePack = async (req, res) => {
     if (!name) return res.status(400).json({ message: 'The pack needs a name.' });
     pack.name = name;
     if (req.body.description !== undefined) pack.description = String(req.body.description).trim();
+    const categoryChanged = req.body.category !== undefined && PACK_CATEGORIES.includes(req.body.category) && req.body.category !== pack.category;
+    if (categoryChanged) pack.category = req.body.category;
     await pack.save();
+    if (categoryChanged) await Document.updateMany({ pack_id: pack._id }, { $set: { category: docCategoryFor(pack.category) } });
     res.json({ message: 'Pack updated' });
   } catch (err) { res.status(500).json({ message: err.message }); }
 };
@@ -248,7 +267,7 @@ const addPackFiles = async (req, res) => {
       title: f.title || titleFromName(f.original_name),
       description: '',
       class_id: pack.class_id, course_id: pack.course_id,
-      category: 'assessment', pack_id: pack._id,
+      category: docCategoryFor(pack.category), pack_id: pack._id,
       teacher_id: pack.teacher_id,
       filename: f.filename, original_name: f.original_name,
       file_size: f.size || null, mime_type: f.mime_type, file_url: f.file_url,
@@ -258,7 +277,7 @@ const addPackFiles = async (req, res) => {
     try {
       const cls = pack.class_id ? await Class.findById(pack.class_id, 'name').lean() : null;
       await createInAppNotification({
-        title: 'Assessment Pack Updated: ' + pack.name,
+        title: `${CATEGORY_LABELS[normalisePackCategory(pack.category, 'assessment')]} Updated: ${pack.name}`,
         message: `${files.length} new file${files.length === 1 ? '' : 's'} added to "${pack.name}"${cls?.name ? ' in ' + cls.name : ''}.`,
         type: 'info',
         classId: pack.class_id || null,
