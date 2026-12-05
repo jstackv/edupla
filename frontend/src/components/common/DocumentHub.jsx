@@ -1,4 +1,5 @@
 import { useState, useEffect, useCallback, useRef } from 'react';
+import { createPortal } from 'react-dom';
 import api from '../../utils/api';
 import toast from 'react-hot-toast';
 import Modal from './Modal';
@@ -7,7 +8,7 @@ import FileViewer, { downloadFile, getFileType, withToken } from './FileViewer';
 import { uploadFilesDirect, saveErrorMessage, MAX_FILE_BYTES } from '../../utils/directUpload';
 import {
   Package, PackageOpen, ClipboardCheck, ListChecks, HelpCircle, BookMarked, FileText,
-  Download, Eye, Edit2, Trash2, Plus, ChevronDown, CloudUpload, X, Search, Loader2, Archive, Clock, Sparkles,
+  Download, Eye, Edit2, Trash2, Plus, ChevronDown, CloudUpload, X, Search, Loader2, Archive, Clock, Sparkles, Link2, Check,
 } from 'lucide-react';
 
 /* ══════════════════════════════════════════════════════════════════════
@@ -116,7 +117,7 @@ function useAssessmentOptions(classId, courseId, enabled) {
       .then(({ data }) => {
         if (off) return;
         setOptions((data.packs || []).filter(p => p.category === 'assessment')
-          .flatMap(p => p.files.map(f => ({ id: f.id, label: `${p.name} — ${f.title}` }))));
+          .flatMap(p => p.files.map(f => ({ id: f.id, pack: p.name, title: f.title, name: f.original_name, mime: f.mime_type, label: `${p.name} — ${f.title}` }))));
       })
       .catch(() => { if (!off) setOptions([]); });
     return () => { off = true; };
@@ -124,13 +125,139 @@ function useAssessmentOptions(classId, courseId, enabled) {
   return options;
 }
 
-function LinkSelect({ options, value, onChange, disabled }) {
+/* A small custom drop-down (instead of the browser's plain <select>): the options are
+   grouped by pack, searchable when there are many, and the menu floats above the
+   modal so it is never clipped. */
+function LinkPicker({ options, value, onChange, disabled }) {
+  const [open, setOpen] = useState(false);
+  const [q, setQ] = useState('');
+  const [rect, setRect] = useState(null);
+  const btnRef = useRef(null);
+  const menuRef = useRef(null);
+  const selected = options.find(o => String(o.id) === String(value));
+  const GREEN = '#10b981';
+
+  const toggle = () => {
+    if (disabled) return;
+    if (open) { setOpen(false); return; }
+    setRect(btnRef.current.getBoundingClientRect());
+    setQ('');
+    setOpen(true);
+  };
+
+  useEffect(() => {
+    if (!open) return undefined;
+    const onDown = (e) => {
+      if (menuRef.current?.contains(e.target) || btnRef.current?.contains(e.target)) return;
+      setOpen(false);
+    };
+    const onKey = (e) => { if (e.key === 'Escape') { e.stopPropagation(); setOpen(false); } };
+    const reposition = () => { if (btnRef.current) setRect(btnRef.current.getBoundingClientRect()); };
+    document.addEventListener('mousedown', onDown);
+    document.addEventListener('keydown', onKey, true);
+    window.addEventListener('resize', reposition);
+    window.addEventListener('scroll', reposition, true);
+    return () => {
+      document.removeEventListener('mousedown', onDown);
+      document.removeEventListener('keydown', onKey, true);
+      window.removeEventListener('resize', reposition);
+      window.removeEventListener('scroll', reposition, true);
+    };
+  }, [open]);
+
+  const needle = q.trim().toLowerCase();
+  const shown = needle ? options.filter(o => (o.title + ' ' + o.pack + ' ' + o.name).toLowerCase().includes(needle)) : options;
+  const groups = [];
+  shown.forEach(o => {
+    let g = groups.find(x => x.pack === o.pack);
+    if (!g) { g = { pack: o.pack, items: [] }; groups.push(g); }
+    g.items.push(o);
+  });
+
+  let menuStyle = null;
+  if (open && rect) {
+    const below = window.innerHeight - rect.bottom;
+    const up = below < 260 && rect.top > below;
+    menuStyle = {
+      position: 'fixed', left: rect.left, width: rect.width, zIndex: 10000,
+      maxHeight: Math.max(160, Math.min(340, (up ? rect.top : below) - 16)),
+      ...(up ? { bottom: window.innerHeight - rect.top + 6 } : { top: rect.bottom + 6 }),
+    };
+  }
+
   return (
-    <select value={value || ''} onChange={e => onChange(e.target.value)} disabled={disabled}
-      className="input-field text-xs mt-1.5 w-full" style={{ padding: '6px 10px' }} aria-label="Assessment or exam this marking scheme answers">
-      <option value="">Select the assessment / exam it answers…</option>
-      {options.map(o => <option key={o.id} value={o.id}>{o.label}</option>)}
-    </select>
+    <>
+      <button ref={btnRef} type="button" onClick={toggle} disabled={disabled} aria-haspopup="listbox" aria-expanded={open}
+        className="w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-left transition-all"
+        style={{
+          background: selected ? 'rgba(16,185,129,0.08)' : 'var(--card-bg)',
+          border: `1.5px solid ${open ? GREEN : selected ? 'rgba(16,185,129,0.45)' : 'var(--input-border)'}`,
+          boxShadow: open ? '0 0 0 3px rgba(16,185,129,0.15)' : 'none',
+          opacity: disabled ? 0.6 : 1,
+        }}>
+        <span className="w-8 h-8 rounded-lg flex items-center justify-center flex-shrink-0"
+          style={{ background: 'rgba(16,185,129,0.14)', color: GREEN }}>
+          {selected ? <Check className="w-4 h-4" /> : <Link2 className="w-4 h-4" />}
+        </span>
+        <span className="flex-1 min-w-0">
+          {selected ? (
+            <>
+              <span className="block text-[10px] font-extrabold uppercase tracking-wider truncate" style={{ color: '#f97316' }}>{selected.pack}</span>
+              <span className="block text-sm font-bold truncate" style={{ color: 'var(--text-primary)' }}>{selected.title}</span>
+            </>
+          ) : (
+            <>
+              <span className="block text-sm font-bold" style={{ color: 'var(--text-primary)' }}>Choose the assessment or exam</span>
+              <span className="block text-[11px] text-muted">The question paper this marking scheme answers</span>
+            </>
+          )}
+        </span>
+        <ChevronDown className="w-4 h-4 flex-shrink-0 transition-transform" style={{ color: 'var(--text-secondary)', transform: open ? 'rotate(180deg)' : 'none' }} />
+      </button>
+
+      {open && menuStyle && createPortal(
+        <div ref={menuRef} role="listbox" className="rounded-2xl overflow-hidden flex flex-col"
+          style={{ ...menuStyle, background: 'var(--card-bg)', border: '1px solid var(--card-border)', boxShadow: '0 24px 60px -16px rgba(0,0,0,0.65)' }}>
+          {options.length > 6 && (
+            <div className="p-2" style={{ borderBottom: '1px solid var(--card-border)' }}>
+              <div className="relative">
+                <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-3.5 h-3.5" style={{ color: 'var(--text-secondary)' }} />
+                <input autoFocus value={q} onChange={e => setQ(e.target.value)} placeholder="Search assessments…"
+                  className="input-field w-full text-xs" style={{ paddingLeft: '2rem', paddingTop: 7, paddingBottom: 7 }} />
+              </div>
+            </div>
+          )}
+          <div className="overflow-y-auto p-1.5">
+            {groups.length === 0 ? (
+              <p className="text-xs text-muted text-center py-5">No assessment matches “{q}”.</p>
+            ) : groups.map(g => (
+              <div key={g.pack} className="mb-1 last:mb-0">
+                <div className="flex items-center gap-1.5 px-2.5 pt-2 pb-1 text-[10px] font-extrabold uppercase tracking-wider" style={{ color: '#f97316' }}>
+                  <ClipboardCheck className="w-3 h-3" /> <span className="truncate">{g.pack}</span>
+                </div>
+                {g.items.map(o => {
+                  const on = String(o.id) === String(value);
+                  return (
+                    <button key={o.id} type="button" role="option" aria-selected={on}
+                      onClick={() => { onChange(String(o.id)); setOpen(false); }}
+                      className="w-full flex items-center gap-2.5 px-2.5 py-2 rounded-xl text-left transition-colors hover:bg-black/5 dark:hover:bg-white/5"
+                      style={{ background: on ? 'rgba(16,185,129,0.12)' : undefined }}>
+                      <FileBadge name={o.name} mime={o.mime} size={30} />
+                      <span className="flex-1 min-w-0">
+                        <span className="block text-sm font-bold truncate" style={{ color: 'var(--text-primary)' }}>{o.title}</span>
+                        <span className="block text-[11px] text-muted truncate">{o.name}</span>
+                      </span>
+                      {on && <Check className="w-4 h-4 flex-shrink-0" style={{ color: GREEN }} />}
+                    </button>
+                  );
+                })}
+              </div>
+            ))}
+          </div>
+        </div>,
+        document.body,
+      )}
+    </>
   );
 }
 
@@ -214,26 +341,33 @@ function FileQueue({ items, setItems, max = MAX_PACK_UPLOAD, disabled, linkOptio
       </div>
 
       {items.length > 0 && (
-        <ul className="mt-3 space-y-2 max-h-56 overflow-y-auto pr-1">
+        <ul className={`mt-3 space-y-2 overflow-y-auto pr-1 ${linkOptions ? 'max-h-80' : 'max-h-56'}`}>
           {items.map(it => (
-            <li key={it.key} className="flex items-center gap-2.5 p-2 rounded-xl"
+            <li key={it.key} className="p-2.5 rounded-xl"
               style={{ background: 'var(--card-bg)', border: '1px solid var(--card-border)' }}>
-              <FileBadge name={it.file.name} mime={it.file.type} size={36} />
-              <div className="flex-1 min-w-0">
-                <input value={it.title} disabled={disabled}
-                  onChange={e => setItems(prev => prev.map(p => p.key === it.key ? { ...p, title: e.target.value } : p))}
-                  className="w-full bg-transparent text-sm font-bold outline-none truncate" style={{ color: 'var(--text-primary)' }}
-                  aria-label="File name shown to students" />
-                <p className="text-[11px] text-muted truncate">{it.file.name} · {formatSize(it.file.size)}</p>
-                {linkOptions && (
-                  <LinkSelect options={linkOptions} value={it.link} disabled={disabled}
-                    onChange={v => setItems(prev => prev.map(p => p.key === it.key ? { ...p, link: v } : p))} />
-                )}
+              <div className="flex items-center gap-2.5">
+                <FileBadge name={it.file.name} mime={it.file.type} size={36} />
+                <div className="flex-1 min-w-0">
+                  <input value={it.title} disabled={disabled}
+                    onChange={e => setItems(prev => prev.map(p => p.key === it.key ? { ...p, title: e.target.value } : p))}
+                    className="w-full bg-transparent text-sm font-bold outline-none truncate" style={{ color: 'var(--text-primary)' }}
+                    aria-label="File name shown to students" />
+                  <p className="text-[11px] text-muted truncate">{it.file.name} · {formatSize(it.file.size)}</p>
+                </div>
+                <button type="button" disabled={disabled} onClick={() => setItems(prev => prev.filter(p => p.key !== it.key))}
+                  className="p-1.5 rounded-lg hover:bg-red-500/10" aria-label="Remove file">
+                  <X className="w-4 h-4 text-red-500" />
+                </button>
               </div>
-              <button type="button" disabled={disabled} onClick={() => setItems(prev => prev.filter(p => p.key !== it.key))}
-                className="p-1.5 rounded-lg hover:bg-red-500/10" aria-label="Remove file">
-                <X className="w-4 h-4 text-red-500" />
-              </button>
+              {linkOptions && (
+                <div className="mt-2.5 pt-2.5" style={{ borderTop: '1px dashed var(--card-border)' }}>
+                  <p className="flex items-center gap-1.5 text-[10px] font-extrabold uppercase tracking-wider mb-1.5" style={{ color: '#059669' }}>
+                    <ListChecks className="w-3 h-3" /> Answers to <span style={{ color: '#ef4444' }}>*</span>
+                  </p>
+                  <LinkPicker options={linkOptions} value={it.link} disabled={disabled}
+                    onChange={v => setItems(prev => prev.map(p => p.key === it.key ? { ...p, link: v } : p))} />
+                </div>
+              )}
             </li>
           ))}
         </ul>
@@ -429,7 +563,7 @@ function EditFileModal({ pack, file, onClose, onDone }) {
           <div>
             <label className="label">Answers to *</label>
             {linkOptions && linkOptions.length > 0
-              ? <LinkSelect options={linkOptions} value={link} onChange={setLink} disabled={saving} />
+              ? <LinkPicker options={linkOptions} value={link} onChange={setLink} disabled={saving} />
               : <LinkNotice options={linkOptions} />}
           </div>
         )}
