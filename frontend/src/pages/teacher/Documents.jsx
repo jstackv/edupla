@@ -248,7 +248,6 @@ export default function Documents() {
   };
 
   const libTone = brandWith(FolderOpen);
-  const addButton = <HeroButton primary icon={Upload} onClick={() => setModal(true)}>Add Documents</HeroButton>;
 
   /* ── Classes view ── */
   if (view === 'classes') {
@@ -258,8 +257,7 @@ export default function Documents() {
         <style>{workspaceStyle}</style>
         <Hero tone={libTone} eyebrow="Teacher workspace" title="Resource Library"
           subtitle="Share notes, assessments, marking schemes, model questions and past papers with your classes — organised by class and module."
-          trail={['Resource Library', 'Classes']}
-          actions={addButton}>
+          trail={['Resource Library', 'Classes']}>
           <div className="grid grid-cols-2 gap-3 mt-5 max-w-md">
             <StatTile icon={GraduationCap} label="Classes" value={teacherClasses.length} />
             <StatTile icon={BookOpen} label="Modules you teach" value={totalModules} />
@@ -282,7 +280,6 @@ export default function Documents() {
           )}
         </div>
 
-        <UploadModal isOpen={modal} onClose={() => setModal(false)} teacherClasses={teacherClasses} onSuccess={() => setHubReload(n => n + 1)} />
       </div>
     );
   }
@@ -295,8 +292,7 @@ export default function Documents() {
         <style>{workspaceStyle}</style>
         <Hero tone={libTone} onBack={() => setView('classes')} eyebrow="Step 2 · Choose a module" title={selectedClass?.name}
           subtitle={`${modules.length} module${modules.length !== 1 ? 's' : ''} assigned to you in this class`}
-          trail={['Resource Library', selectedClass?.name]}
-          actions={addButton} />
+          trail={['Resource Library', selectedClass?.name]} />
 
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
           {modules.map(mod => (
@@ -312,7 +308,6 @@ export default function Documents() {
           </div>
         )}
 
-        <UploadModal isOpen={modal} onClose={() => setModal(false)} teacherClasses={teacherClasses} onSuccess={() => setHubReload(n => n + 1)} presetClass={selectedClass} />
       </div>
     );
   }

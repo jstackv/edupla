@@ -56,6 +56,7 @@ const cleanFiles = (raw) => (Array.isArray(raw) ? raw : [])
     file_url: f.file_url,
     size: Number(f.size) || 0,
     title: String(f.title || '').trim().slice(0, 200),
+    linked_doc_id: mongoose.isValidObjectId(f.linked_doc_id) ? String(f.linked_doc_id) : null,
   }));
 
 const titleFromName = (name) => String(name || 'File').replace(/\.[^/.]+$/, '').replace(/[_]+/g, ' ').trim() || 'File';
@@ -71,7 +72,39 @@ const docShape = (d) => ({
   download_count: d.download_count || 0,
   created_at: d.created_at,
   pack_id: d.pack_id,
+  linked_doc_id: d.linked_doc_id || null,
 });
+
+const relatedShape = (d, packNames) => ({
+  id: d._id,
+  title: d.title,
+  original_name: d.original_name,
+  mime_type: d.mime_type,
+  file_size: d.file_size || 0,
+  file_url: d.file_url,
+  pack_id: d.pack_id,
+  pack_name: packNames?.[String(d.pack_id)] || '',
+});
+
+/* A marking-scheme file must say which assessment / exam file it answers. The
+   target has to be one of THIS teacher's files in an Assess & Exams pack of the
+   same class and module. Returns an error message, or null when all is fine. */
+async function checkAssessmentLinks(teacherId, classId, courseId, ids) {
+  if (!ids.length || ids.some(id => !id)) return 'Choose the assessment or exam that each marking scheme belongs to.';
+  const targets = await Document.find({
+    _id: { $in: ids }, teacher_id: teacherId,
+    class_id: classId || null, course_id: courseId || null,
+  }, 'pack_id').lean();
+  if (targets.length !== new Set(ids.map(String)).size) return 'One of the selected assessments could not be found in this module.';
+  // (packs made before categories existed have no category field and count as assessment packs)
+  const packs = await DocumentPack.find({
+    _id: { $in: targets.map(t => t.pack_id).filter(Boolean) },
+    $or: [{ category: 'assessment' }, { category: { $exists: false } }],
+  }, '_id').lean();
+  const okPacks = new Set(packs.map(p => String(p._id)));
+  if (targets.some(t => !t.pack_id || !okPacks.has(String(t.pack_id)))) return 'A marking scheme can only be linked to a file from an Assess & Exams pack.';
+  return null;
+}
 
 // Documents uploaded before packs existed (notes AND assessment material) get a
 // pack of their own, named after the document, the first time they are read:
@@ -128,8 +161,36 @@ const getPacks = async (req, res) => {
     const byPack = {};
     docs.forEach(d => { (byPack[String(d.pack_id)] = byPack[String(d.pack_id)] || []).push(d); });
 
+    // ── Links between assessments and their marking schemes ─────────────────
+    const packCategory = {};
+    packs.forEach(p => { packCategory[String(p._id)] = p.category; });
+    const allIds = docs.map(d => d._id);
+    // marking-scheme files that point at any of the files above (even if their pack is filtered out by search)
+    const markingDocs = allIds.length
+      ? await Document.find({ linked_doc_id: { $in: allIds }, pack_id: { $ne: null } }).sort({ created_at: 1 }).lean()
+      : [];
+    const questionIds = docs.filter(d => d.linked_doc_id && packCategory[String(d.pack_id)] === 'marking_scheme').map(d => d.linked_doc_id);
+    const questionDocs = questionIds.length ? await Document.find({ _id: { $in: questionIds } }).lean() : [];
+    const extraPackIds = [...new Set([...markingDocs, ...questionDocs].map(d => String(d.pack_id)).filter(id => id && !(id in packCategory)))];
+    const extraPacks = extraPackIds.length ? await DocumentPack.find({ _id: { $in: extraPackIds } }, 'name category').lean() : [];
+    const packNames = {};
+    packs.forEach(p => { packNames[String(p._id)] = p.name; });
+    extraPacks.forEach(p => { packNames[String(p._id)] = p.name; packCategory[String(p._id)] = p.category; });
+    const answersFor = {};
+    markingDocs.filter(m => packCategory[String(m.pack_id)] === 'marking_scheme').forEach(m => {
+      (answersFor[String(m.linked_doc_id)] = answersFor[String(m.linked_doc_id)] || []).push(relatedShape(m, packNames));
+    });
+    const questionById = {};
+    questionDocs.forEach(q => { questionById[String(q._id)] = relatedShape(q, packNames); });
+
     let out = packs.map(p => {
-      const files = (byPack[String(p._id)] || []).map(docShape);
+      const files = (byPack[String(p._id)] || []).map(d => ({
+        ...docShape(d),
+        // "View Answers": the marking scheme(s) linked to this assessment / exam file
+        answers: answersFor[String(d._id)] || [],
+        // "View Questions": for a marking-scheme file, the assessment / exam it answers
+        question: p.category === 'marking_scheme' && d.linked_doc_id ? (questionById[String(d.linked_doc_id)] || null) : null,
+      }));
       return {
         id: p._id,
         name: p.name,
@@ -174,6 +235,10 @@ const createPack = async (req, res) => {
     if (!(await teacherMayPost(req.session.user.id, classId, courseId))) {
       return res.status(403).json({ message: 'You are not assigned to this class.' });
     }
+    if (category === 'marking_scheme') {
+      const linkError = await checkAssessmentLinks(req.session.user.id, classId, courseId, files.map(f => f.linked_doc_id));
+      if (linkError) return res.status(400).json({ message: linkError });
+    }
 
     const pack = await DocumentPack.create({
       name, description: String(description).trim(), category,
@@ -187,6 +252,7 @@ const createPack = async (req, res) => {
       teacher_id: req.session.user.id,
       filename: f.filename, original_name: f.original_name,
       file_size: f.size || null, mime_type: f.mime_type, file_url: f.file_url,
+      linked_doc_id: category === 'marking_scheme' ? f.linked_doc_id : null,
     })));
 
     // Notifications run BEFORE responding (serverless freezes after the response)
@@ -238,7 +304,11 @@ const updatePack = async (req, res) => {
     const categoryChanged = req.body.category !== undefined && PACK_CATEGORIES.includes(req.body.category) && req.body.category !== pack.category;
     if (categoryChanged) pack.category = req.body.category;
     await pack.save();
-    if (categoryChanged) await Document.updateMany({ pack_id: pack._id }, { $set: { category: docCategoryFor(pack.category) } });
+    if (categoryChanged) {
+      const $set = { category: docCategoryFor(pack.category) };
+      if (pack.category !== 'marking_scheme') $set.linked_doc_id = null;   // links only make sense for marking schemes
+      await Document.updateMany({ pack_id: pack._id }, { $set });
+    }
     res.json({ message: 'Pack updated' });
   } catch (err) { res.status(500).json({ message: err.message }); }
 };
@@ -263,6 +333,10 @@ const addPackFiles = async (req, res) => {
     if (!pack) return;
     const files = cleanFiles(req.body.files);
     if (!files.length) return res.status(400).json({ message: 'No files to add.' });
+    if (pack.category === 'marking_scheme') {
+      const linkError = await checkAssessmentLinks(req.session.user.id, pack.class_id, pack.course_id, files.map(f => f.linked_doc_id));
+      if (linkError) return res.status(400).json({ message: linkError });
+    }
     await Document.insertMany(files.map(f => ({
       title: f.title || titleFromName(f.original_name),
       description: '',
@@ -271,6 +345,7 @@ const addPackFiles = async (req, res) => {
       teacher_id: pack.teacher_id,
       filename: f.filename, original_name: f.original_name,
       file_size: f.size || null, mime_type: f.mime_type, file_url: f.file_url,
+      linked_doc_id: pack.category === 'marking_scheme' ? f.linked_doc_id : null,
     })));
     await DocumentPack.updateOne({ _id: pack._id }, { $set: { updated_at: new Date() } });
 
@@ -305,6 +380,11 @@ const updatePackFile = async (req, res) => {
       const title = String(req.body.title).trim();
       if (!title) return res.status(400).json({ message: 'The file needs a name.' });
       doc.title = title;
+    }
+    if (pack.category === 'marking_scheme' && req.body.linked_doc_id !== undefined) {
+      const linkError = await checkAssessmentLinks(req.session.user.id, pack.class_id, pack.course_id, [req.body.linked_doc_id]);
+      if (linkError) return res.status(400).json({ message: linkError });
+      doc.linked_doc_id = req.body.linked_doc_id;
     }
     let oldFile = null;
     if (req.body.file) {

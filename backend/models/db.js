@@ -174,6 +174,10 @@ const documentSchema = new mongoose.Schema(
     // documents created before packs existed have no pack_id; the packs list
     // endpoint wraps each of them in a pack of its own the first time it is read.
     pack_id: { type: mongoose.Schema.Types.ObjectId, ref: "DocumentPack", default: null },
+    // Only for files in a "marking scheme" pack: the assessment / exam file this
+    // marking scheme answers. Students use it for "View Answers" (on the
+    // assessment) and "View Questions" (on the marking scheme).
+    linked_doc_id: { type: mongoose.Schema.Types.ObjectId, ref: "Document", default: null },
   },
   { timestamps: { createdAt: "created_at", updatedAt: "updated_at" } },
 );
@@ -183,6 +187,7 @@ documentSchema.index({ teacher_id: 1, created_at: -1 });
 documentSchema.index({ class_id: 1, created_at: -1 });
 documentSchema.index({ course_id: 1, category: 1, created_at: -1 });
 documentSchema.index({ pack_id: 1, created_at: 1 });
+documentSchema.index({ linked_doc_id: 1 }, { sparse: true });
 
 // One uploaded file. Used for teacher attachments on a task and for the files
 // a student hands in. The legacy single-file fields (filename / original_name /
