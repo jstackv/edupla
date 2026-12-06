@@ -1,30 +1,29 @@
-import { useState, useEffect, useMemo, useRef } from 'react';
+import { useState, useEffect, useMemo } from 'react';
 import api from '../../utils/api';
 import toast from 'react-hot-toast';
 import {
-  Award, BookOpen, ClipboardCheck, TrendingUp, CheckCircle2, AlertCircle, ListChecks, FileBarChart,
-  ChevronLeft, ChevronRight, Target, ClipboardList, Layers, Trophy, Percent, Info,
+  Award, BookOpen, CheckCircle2, AlertCircle, ListChecks, FileBarChart, FileText, X,
+  ChevronLeft, ChevronRight, ClipboardList, Layers, Trophy, Info,
 } from 'lucide-react';
 
 /* ══════════════════════════════════════════════════════════════════════
-   MY MARKS (student) — dark dashboard layout
-   ┌ sidebar ┬ greeting + view tabs ───────────────┬ side panel ─────┐
-   │ modules │ 3 stat cards                         │ result popup    │
-   │ (pick   │ marks chart  │ average + bar chart   │ assessments     │
-   │  first) │                                      │ list            │
-   └─────────┴──────────────────────────────────────┴─────────────────┘
-   • Class with several modules → the student picks a module in the sidebar.
-   • Views: All Formative Assessments  |  <Term> Report.
+   MY MARKS (student) — dark dashboard, simplified
+   ┌ modules ┬ module title + term arrows ───────────────┐
+   │ (pick   │ view tabs                                  │
+   │  first) │ Result card │ Marks chart                  │
+   │         │ Your assessments                           │
+   └─────────┴────────────────────────────────────────────┘
+   • "View full report" opens a modal with the whole term report as a table
+     (every assessment of every module for the chosen term).
    • Only approved marks are shown. No formulas are displayed.
 ══════════════════════════════════════════════════════════════════════ */
 
-/* ── Tokens ─────────────────────────────────────────────────────────── */
-const ACCENT = '#ea580c';          // dark orange (buttons, active states, charts)
+const ACCENT = '#ea580c';          // dark orange
 const ACCENT_SOFT = '#fb923c';
 const ACCENT_GRAD = 'linear-gradient(135deg, #ea580c, #c2410c)';
 const INK = '#f4f4f5';
 const MUTED = '#8e8e96';
-const LINE = 'rgba(255,255,255,0.06)';
+const LINE = 'rgba(255,255,255,0.07)';
 
 const cardStyle = {
   background: 'linear-gradient(145deg, #1c1c1e, #141415)',
@@ -41,10 +40,10 @@ const TYPE_ORDER = { FA: 0, IA: 1, CA: 2 };
 
 const whole = (v) => (v == null ? '—' : String(Math.round(Math.round(Number(v) * 1e6) / 1e6)));
 const statusColor = (p, line) => (p == null ? MUTED : p >= line ? '#34d399' : p >= line - 10 ? '#fbbf24' : '#f87171');
-const short = (s, n = 10) => (s && s.length > n ? `${s.slice(0, n - 1)}…` : s || '');
-const greeting = () => { const h = new Date().getHours(); return h < 12 ? 'Good morning' : h < 18 ? 'Good afternoon' : 'Good evening'; };
+const short = (s, n = 12) => (s && s.length > n ? `${s.slice(0, n - 1)}…` : s || '');
+const sortRows = (rows) => [...rows].sort((a, b) => (TYPE_ORDER[a.type] ?? 9) - (TYPE_ORDER[b.type] ?? 9));
+const partPct = (v, mw) => (v == null || !mw ? null : Math.round((Number(v) / mw) * 1000) / 10);
 
-/* ── Small pieces ───────────────────────────────────────────────────── */
 function DecisionBadge({ decision }) {
   if (!decision) return null;
   const ok = decision === 'C';
@@ -57,31 +56,9 @@ function DecisionBadge({ decision }) {
   );
 }
 
-function IconBox({ Icon, size = 'md' }) {
-  const s = size === 'lg' ? 'w-12 h-12' : 'w-10 h-10';
-  return (
-    <span className={`${s} rounded-2xl flex items-center justify-center flex-shrink-0`}
-      style={{ background: 'rgba(255,255,255,0.04)', border: `1px solid ${LINE}`, color: ACCENT_SOFT }}>
-      <Icon className="w-5 h-5" />
-    </span>
-  );
-}
-
-function StatCard({ Icon, value, label }) {
-  return (
-    <div className="rounded-3xl p-4 sm:p-5 flex flex-col gap-4" style={cardStyle}>
-      <IconBox Icon={Icon} size="lg" />
-      <div className="min-w-0">
-        <p className="font-display font-extrabold text-2xl sm:text-[1.7rem] leading-none break-words" style={{ color: INK }}>{value}</p>
-        <p className="text-xs mt-1.5" style={{ color: MUTED }}>{label}</p>
-      </div>
-    </div>
-  );
-}
-
-/* ── Smooth line + area chart with a hover/tap popup ─────────────────── */
+/* ── Smooth line + area chart, popup sits inside the card ────────────── */
 function MarksChart({ rows, line, activeId, onActive }) {
-  const W = 640, H = 280, L = 40, R = 26, T = 26, B = 42;
+  const W = 640, H = 300, L = 40, R = 26, T = 70, B = 42;   // T leaves room for the popup
   const n = rows.length;
   const pts = rows.map((r, i) => ({
     r,
@@ -118,54 +95,48 @@ function MarksChart({ rows, line, activeId, onActive }) {
           </linearGradient>
         </defs>
 
-        {/* y guides */}
         {[0, 50, 100].map(v => {
           const y = T + (1 - v / 100) * (H - T - B);
           return (
             <g key={v}>
               <line x1={L} x2={W - R} y1={y} y2={y} stroke="rgba(255,255,255,0.05)" />
-              <text x={L - 8} y={y + 4} textAnchor="end" fontSize="11" fill={MUTED}>{v}%</text>
+              <text x={L - 8} y={y + 4} textAnchor="end" fontSize="12" fill={MUTED}>{v}%</text>
             </g>
           );
         })}
-        {/* vertical dashed guides */}
         {pts.map(p => <line key={p.r.id} x1={p.x} x2={p.x} y1={T - 6} y2={H - B} stroke="rgba(255,255,255,0.07)" strokeDasharray="3 5" />)}
-        {/* passing line */}
-        <line x1={L} x2={W - R} y1={passY} y2={passY} stroke={ACCENT_SOFT} strokeOpacity="0.55" strokeDasharray="6 6" />
-        <text x={W - R} y={passY - 6} textAnchor="end" fontSize="11" fill={ACCENT_SOFT}>Pass {line}%</text>
+
+        <line x1={L} x2={W - R} y1={passY} y2={passY} stroke={ACCENT_SOFT} strokeOpacity="0.6" strokeDasharray="6 6" />
+        <text x={W - R} y={passY - 7} textAnchor="end" fontSize="12" fill={ACCENT_SOFT}>Pass {line}%</text>
 
         {area && <path d={area} fill="url(#mm-area)" />}
         {n > 1 && <path d={d} fill="none" stroke="url(#mm-line)" strokeWidth="3.5" strokeLinecap="round" />}
 
-        {/* active marker */}
         {active && <line x1={active.x} x2={active.x} y1={active.y} y2={H - B} stroke={ACCENT_SOFT} strokeDasharray="4 4" />}
         {pts.map(p => {
           const on = active && p.r.id === active.r.id;
           return <circle key={p.r.id} cx={p.x} cy={p.y} r={on ? 7 : 4.5} fill={on ? '#fff' : '#1c1c1e'} stroke={ACCENT} strokeWidth={on ? 4 : 2.5} />;
         })}
 
-        {/* x labels */}
         {pts.map((p, i) => i % every === 0 && (
-          <text key={p.r.id} x={p.x} y={H - 14} textAnchor="middle" fontSize="11" fill={MUTED}>{short(p.r.title, 11)}</text>
+          <text key={p.r.id} x={p.x} y={H - 14} textAnchor="middle" fontSize="12" fill={MUTED}>{short(p.r.title)}</text>
         ))}
 
-        {/* touch/hover zones */}
         {pts.map(p => (
           <rect key={p.r.id} x={p.x - step / 2} y={0} width={step} height={H} fill="transparent" style={{ cursor: 'pointer' }}
             onMouseEnter={() => onActive(p.r.id)} onClick={() => onActive(p.r.id)} />
         ))}
       </svg>
 
-      {/* popup */}
       {active && (
         <div className="absolute pointer-events-none px-3 py-2 rounded-xl text-center"
           style={{
-            left: `${Math.min(84, Math.max(16, (active.x / W) * 100))}%`,
+            left: `${Math.min(80, Math.max(20, (active.x / W) * 100))}%`,
             top: `${(active.y / H) * 100}%`,
-            transform: 'translate(-50%, -135%)',
+            transform: 'translate(-50%, -125%)',
             background: '#26262a', border: `1px solid ${LINE}`, boxShadow: '0 12px 28px -8px #000',
           }}>
-          <p className="text-[10px] max-w-[9rem] truncate" style={{ color: MUTED }}>{active.r.title}</p>
+          <p className="text-[10px] max-w-[10rem] truncate" style={{ color: MUTED }}>{active.r.title}</p>
           <p className="text-sm font-extrabold whitespace-nowrap" style={{ color: INK }}>{whole(active.r.marks)} / {active.r.max_marks} · {active.r.pct}%</p>
         </div>
       )}
@@ -173,31 +144,7 @@ function MarksChart({ rows, line, activeId, onActive }) {
   );
 }
 
-/* ── Mini bars with a connecting line ────────────────────────────────── */
-function MiniBars({ items, line }) {
-  const W = 220, H = 120, B = 18, T = 8;
-  const n = items.length;
-  if (!n) return null;
-  const slot = W / n, bw = Math.min(16, slot * 0.5);
-  const ys = items.map(it => T + (1 - Math.min(100, it.pct || 0) / 100) * (H - T - B));
-  const poly = items.map((_, i) => `${slot * i + slot / 2},${ys[i]}`).join(' ');
-  const passY = T + (1 - line / 100) * (H - T - B);
-  return (
-    <svg viewBox={`0 0 ${W} ${H}`} className="w-full h-auto block" role="img" aria-label="Marks per part">
-      <line x1="0" x2={W} y1={passY} y2={passY} stroke={ACCENT_SOFT} strokeOpacity="0.45" strokeDasharray="4 4" />
-      {items.map((it, i) => (
-        <g key={it.key}>
-          <rect x={slot * i + slot / 2 - bw / 2} y={ys[i]} width={bw} height={Math.max(2, H - B - ys[i])} rx={bw / 2} fill={it.color || ACCENT} />
-          <text x={slot * i + slot / 2} y={H - 3} textAnchor="middle" fontSize="9.5" fill={MUTED}>{it.label}</text>
-        </g>
-      ))}
-      {n > 1 && <polyline points={poly} fill="none" stroke="rgba(255,255,255,0.65)" strokeWidth="1.5" />}
-      {items.map((_, i) => <circle key={i} cx={slot * i + slot / 2} cy={ys[i]} r="3" fill="#fff" />)}
-    </svg>
-  );
-}
-
-/* ── One assessment in the side list ─────────────────────────────────── */
+/* ── One assessment in the list ──────────────────────────────────────── */
 function AssessmentItem({ row, line, selected, onSelect, showType }) {
   const meta = TYPE_META[row.type] || TYPE_META.FA;
   const missing = row.marks == null;
@@ -205,25 +152,151 @@ function AssessmentItem({ row, line, selected, onSelect, showType }) {
   return (
     <li>
       <button type="button" onClick={() => onSelect(row.id)} aria-pressed={selected}
-        className="w-full flex items-center gap-3 p-2.5 rounded-2xl text-left transition-colors"
-        style={{ background: selected ? 'rgba(234,88,12,0.12)' : 'transparent', border: `1px solid ${selected ? 'rgba(234,88,12,0.45)' : 'transparent'}` }}>
+        className="w-full flex items-center gap-3 p-3 rounded-2xl text-left transition-colors"
+        style={{ background: selected ? 'rgba(234,88,12,0.12)' : 'rgba(255,255,255,0.03)', border: `1px solid ${selected ? 'rgba(234,88,12,0.5)' : LINE}` }}>
         <span className="w-11 h-11 rounded-full flex items-center justify-center flex-shrink-0"
           style={{ background: 'rgba(255,255,255,0.04)', border: `1px solid ${LINE}`, color: meta.color }}>
           <meta.Icon className="w-5 h-5" />
         </span>
         <span className="min-w-0 flex-1">
           <span className="block font-bold text-sm leading-snug break-words" style={{ color: INK }}>{row.title}</span>
-          <span className="block text-xs mt-0.5 break-words" style={{ color: MUTED }}>
+          <span className="block text-xs mt-0.5" style={{ color: MUTED }}>
             {showType ? `${meta.label} · ` : ''}{row.pct == null ? 'Not marked yet' : `${row.pct}%`}
           </span>
           {row.remarks && <span className="block text-[11px] italic mt-0.5 break-words" style={{ color: MUTED }}>“{row.remarks}”</span>}
         </span>
         <span className="text-right flex-shrink-0">
-          <span className="block font-display font-extrabold text-lg leading-none" style={{ color: missing ? MUTED : c }}>{whole(row.marks)}</span>
+          <span className="block font-display font-extrabold text-xl leading-none" style={{ color: missing ? MUTED : c }}>{whole(row.marks)}</span>
           <span className="block text-[11px] mt-1" style={{ color: MUTED }}>/ {row.max_marks}</span>
         </span>
       </button>
     </li>
+  );
+}
+
+/* ── Full term report (modal with tables) ────────────────────────────── */
+function ReportModal({ modules, term, year, onClose }) {
+  useEffect(() => {
+    const onKey = (e) => { if (e.key === 'Escape') onClose(); };
+    document.addEventListener('keydown', onKey);
+    const prev = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    return () => { document.removeEventListener('keydown', onKey); document.body.style.overflow = prev; };
+  }, [onClose]);
+
+  const th = 'px-3 py-2.5 text-[11px] font-extrabold whitespace-nowrap';
+  const td = 'px-3 py-2.5 text-sm';
+
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-6"
+      style={{ background: 'rgba(0,0,0,0.72)', backdropFilter: 'blur(4px)' }}
+      onMouseDown={(e) => { if (e.target === e.currentTarget) onClose(); }}>
+      <div role="dialog" aria-modal="true" aria-label={`${term} report`}
+        className="w-full max-w-4xl max-h-[92vh] flex flex-col rounded-3xl overflow-hidden"
+        style={{ background: '#121213', border: `1px solid ${LINE}`, boxShadow: '0 40px 80px -20px #000', color: INK }}>
+        <div className="flex items-center justify-between gap-3 px-5 py-4" style={{ borderBottom: `1px solid ${LINE}` }}>
+          <div className="min-w-0">
+            <h2 className="font-display font-extrabold text-xl">{term} Report</h2>
+            <p className="text-xs mt-0.5" style={{ color: MUTED }}>{year ? `Academic year ${year} · ` : ''}All assessments for the term</p>
+          </div>
+          <button type="button" onClick={onClose} aria-label="Close"
+            className="w-9 h-9 rounded-full flex items-center justify-center flex-shrink-0"
+            style={{ background: 'rgba(255,255,255,0.07)', border: `1px solid ${LINE}` }}>
+            <X className="w-4 h-4" />
+          </button>
+        </div>
+
+        <div className="overflow-y-auto p-4 sm:p-5 space-y-6">
+          {modules.map(m => {
+            const t = m.terms?.[term] || { assessments: [], summary: {} };
+            const s = t.summary || {};
+            const rows = sortRows(t.assessments || []);
+            const mw = m.total_marks, line = m.passing_line;
+            const hasIA = rows.some(r => r.type === 'IA');
+            const parts = [
+              { key: 'FA', label: 'Formative average', v: s.fa_avg, show: rows.some(r => r.type === 'FA') },
+              { key: 'IA', label: 'Integrated mark', v: s.ia_avg, show: hasIA },
+              { key: 'CA', label: 'Comprehensive mark', v: s.ca, show: rows.some(r => r.type === 'CA') },
+            ].filter(p => p.show);
+
+            return (
+              <section key={m.id}>
+                <div className="flex flex-wrap items-center justify-between gap-2 mb-2.5">
+                  <div className="min-w-0">
+                    <h3 className="font-extrabold text-base break-words">{m.name}</h3>
+                    <p className="text-xs" style={{ color: MUTED }}>{[m.code, m.teacher_name].filter(Boolean).join(' · ')}</p>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <span className="font-display font-extrabold text-xl" style={{ color: statusColor(s.result_pct, line) }}>{s.result_pct == null ? '—' : `${s.result_pct}%`}</span>
+                    <DecisionBadge decision={s.decision} />
+                  </div>
+                </div>
+
+                {rows.length === 0 ? (
+                  <p className="text-sm px-4 py-5 rounded-2xl text-center" style={{ border: `1px dashed ${LINE}`, color: MUTED }}>No marks published for {term} yet.</p>
+                ) : (
+                  <div className="overflow-x-auto rounded-2xl" style={{ border: `1px solid ${LINE}` }}>
+                    <table className="w-full text-left border-collapse min-w-[520px]">
+                      <thead>
+                        <tr style={{ background: 'rgba(255,255,255,0.04)', color: MUTED }}>
+                          <th className={th}>Assessment</th>
+                          <th className={th}>Type</th>
+                          <th className={`${th} text-right`}>Mark</th>
+                          <th className={`${th} text-right`}>Out of</th>
+                          <th className={`${th} text-right`}>%</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {rows.map(r => {
+                          const meta = TYPE_META[r.type] || TYPE_META.FA;
+                          return (
+                            <tr key={r.id} style={{ borderTop: `1px solid ${LINE}` }}>
+                              <td className={td}>
+                                <span className="font-bold break-words">{r.title}</span>
+                                {r.remarks && <span className="block text-[11px] italic" style={{ color: MUTED }}>“{r.remarks}”</span>}
+                              </td>
+                              <td className={td}>
+                                <span className="inline-flex items-center gap-1.5 text-xs font-bold" style={{ color: meta.color }}>
+                                  <span className="w-2 h-2 rounded-full" style={{ background: meta.color }} />{meta.label}
+                                </span>
+                              </td>
+                              <td className={`${td} text-right font-extrabold`}>{whole(r.marks)}</td>
+                              <td className={`${td} text-right`} style={{ color: MUTED }}>{r.max_marks}</td>
+                              <td className={`${td} text-right font-extrabold`} style={{ color: statusColor(r.pct, line) }}>{r.pct == null ? '—' : `${r.pct}%`}</td>
+                            </tr>
+                          );
+                        })}
+                        {parts.map(p => (
+                          <tr key={p.key} style={{ borderTop: `1px solid ${LINE}`, background: 'rgba(234,88,12,0.07)' }}>
+                            <td className={`${td} font-extrabold`} colSpan={2}>{p.label}</td>
+                            <td className={`${td} text-right font-extrabold`}>{whole(p.v)}</td>
+                            <td className={`${td} text-right`} style={{ color: MUTED }}>{mw}</td>
+                            <td className={`${td} text-right font-extrabold`} style={{ color: statusColor(partPct(p.v, mw), line) }}>
+                              {partPct(p.v, mw) == null ? '—' : `${partPct(p.v, mw)}%`}
+                            </td>
+                          </tr>
+                        ))}
+                        <tr style={{ borderTop: `2px solid ${ACCENT}`, background: 'rgba(234,88,12,0.14)' }}>
+                          <td className={`${td} font-extrabold`} colSpan={4}>{term} result <span className="font-normal text-xs" style={{ color: MUTED }}>· passing line {line}%</span></td>
+                          <td className={`${td} text-right font-extrabold`} style={{ color: statusColor(s.result_pct, line) }}>{s.result_pct == null ? '—' : `${s.result_pct}%`}</td>
+                        </tr>
+                      </tbody>
+                    </table>
+                  </div>
+                )}
+              </section>
+            );
+          })}
+        </div>
+
+        <div className="px-5 py-3 flex items-center justify-between gap-3" style={{ borderTop: `1px solid ${LINE}` }}>
+          <p className="flex items-center gap-2 text-xs" style={{ color: MUTED }}>
+            <Info className="w-4 h-4 flex-shrink-0" /> Only marks your teacher has approved are shown.
+          </p>
+          <button type="button" onClick={onClose} className="px-5 py-2 rounded-full text-sm font-extrabold text-white" style={{ background: ACCENT }}>Close</button>
+        </div>
+      </div>
+    </div>
   );
 }
 
@@ -236,7 +309,7 @@ export default function MyMarks() {
   const [view, setView] = useState('formative'); // 'formative' | 'term'
   const [moduleId, setModuleId] = useState(null);
   const [activeId, setActiveId] = useState(null);
-  const listRef = useRef(null);
+  const [showReport, setShowReport] = useState(false);
 
   useEffect(() => {
     let off = false;
@@ -257,6 +330,7 @@ export default function MyMarks() {
   const activeTerm = term || 'Term 1';
   const formativeView = view === 'formative';
   const multi = modules.length > 1;
+  const termIdx = terms.indexOf(activeTerm);
 
   const selected = modules.find(m => m.id === moduleId) || modules[0];
   const t = selected?.terms?.[activeTerm] || { assessments: [], summary: {} };
@@ -264,33 +338,28 @@ export default function MyMarks() {
   const mw = selected?.total_marks;
   const line = selected?.passing_line ?? 50;
 
-  const rows = useMemo(() => {
-    const all = (t.assessments || []).filter(r => !formativeView || r.type === 'FA');
-    return [...all].sort((a, b) => (TYPE_ORDER[a.type] ?? 9) - (TYPE_ORDER[b.type] ?? 9));
-  }, [t, formativeView]);
+  const rows = useMemo(() => sortRows((t.assessments || []).filter(r => !formativeView || r.type === 'FA')), [t, formativeView]);
   const chartRows = rows.filter(r => r.pct != null);
   const hasIA = rows.some(r => r.type === 'IA');
 
   const headPct = formativeView ? sum.fa_pct : sum.result_pct;
   const headDecision = formativeView ? sum.fa_decision : sum.decision;
   const headLabel = formativeView ? 'Formative result' : `${activeTerm} result`;
-  const termIdx = terms.indexOf(activeTerm);
-
-  const partPct = (v) => (v == null || !mw ? 0 : Math.round((Number(v) / mw) * 1000) / 10);
-  const bars = formativeView
-    ? chartRows.map((r, i) => ({ key: r.id, label: `${i + 1}`, pct: r.pct, color: TYPE_META.FA.color }))
-    : [
-        { key: 'FA', label: 'Formative', pct: partPct(sum.fa_avg), color: TYPE_META.FA.color },
-        ...(hasIA ? [{ key: 'IA', label: 'Integr.', pct: partPct(sum.ia_avg), color: TYPE_META.IA.color }] : []),
-        { key: 'CA', label: 'Compr.', pct: partPct(sum.ca), color: TYPE_META.CA.color },
-      ];
-
-  const scrollToList = () => listRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
-  const chooseModule = (id) => { setModuleId(id); setActiveId(null); };
+  const marked = rows.filter(r => r.marks != null).length;
 
   const tabs = [
     { key: 'formative', title: 'All Formative Assessments', Icon: ListChecks },
     { key: 'term', title: `${activeTerm} Report`, Icon: FileBarChart },
+  ];
+
+  const detailRows = [
+    { label: 'Assessments marked', value: `${marked} / ${rows.length}` },
+    { label: 'Passing line', value: `${line}%` },
+    ...(formativeView ? [] : [
+      { label: 'Formative', value: `${whole(sum.fa_avg)} / ${mw}` },
+      ...(hasIA ? [{ label: 'Integrated', value: `${whole(sum.ia_avg)} / ${mw}` }] : []),
+      { label: 'Comprehensive', value: `${whole(sum.ca)} / ${mw}` },
+    ]),
   ];
 
   return (
@@ -306,11 +375,11 @@ export default function MyMarks() {
           <p className="text-sm mt-1" style={{ color: MUTED }}>Your modules and marks will appear here once your class has been set up.</p>
         </div>
       ) : (
-        <div className={`grid gap-4 ${multi ? 'xl:grid-cols-[250px_minmax(0,1fr)_330px]' : 'xl:grid-cols-[minmax(0,1fr)_330px]'}`}>
+        <div className={`grid gap-4 ${multi ? 'lg:grid-cols-[260px_minmax(0,1fr)]' : ''}`}>
 
-          {/* ── Sidebar: choose a module ─────────────────────────────── */}
+          {/* ── Sidebar: choose a module (only if more than one) ───────── */}
           {multi && (
-            <aside className="rounded-3xl p-4 flex flex-col gap-4 xl:self-start" style={cardStyle} aria-label="Modules">
+            <aside className="rounded-3xl p-4 flex flex-col gap-4 lg:self-start" style={cardStyle} aria-label="Modules">
               <div className="flex items-center gap-2.5 px-1">
                 <span className="w-9 h-9 rounded-xl flex items-center justify-center text-white" style={{ background: ACCENT_GRAD }}><Award className="w-5 h-5" /></span>
                 <span className="font-display font-extrabold text-lg">My Marks</span>
@@ -322,7 +391,7 @@ export default function MyMarks() {
                   const s = m.terms?.[activeTerm]?.summary || {};
                   const p = formativeView ? s.fa_pct : s.result_pct;
                   return (
-                    <button key={m.id} type="button" role="tab" aria-selected={on} onClick={() => chooseModule(m.id)}
+                    <button key={m.id} type="button" role="tab" aria-selected={on} onClick={() => { setModuleId(m.id); setActiveId(null); }}
                       className="flex items-center gap-3 px-3.5 py-3 rounded-2xl text-left transition-colors"
                       style={on ? { background: ACCENT, color: '#fff', boxShadow: '0 12px 24px -12px #ea580c' } : { background: 'transparent', color: '#c9c9cf' }}>
                       <BookOpen className="w-5 h-5 flex-shrink-0" />
@@ -345,29 +414,26 @@ export default function MyMarks() {
             </aside>
           )}
 
-          {/* ── Centre ───────────────────────────────────────────────── */}
+          {/* ── Main ─────────────────────────────────────────────────── */}
           <main className="min-w-0 space-y-4">
             <header className="flex flex-wrap items-center justify-between gap-3 px-1 pt-1">
               <div className="min-w-0">
-                <h1 className="font-display font-extrabold text-2xl sm:text-3xl leading-tight">
-                  {greeting()}{data?.student_name ? `, ${String(data.student_name).split(' ')[0]}` : ''}!
-                </h1>
+                <h1 className="font-display font-extrabold text-2xl sm:text-3xl leading-tight break-words">{selected.name}</h1>
                 <p className="text-sm mt-1" style={{ color: MUTED }}>
-                  {selected.name}{data?.academic_year ? ` · ${data.academic_year}` : ''}
+                  {[selected.code, selected.teacher_name, data?.academic_year].filter(Boolean).join(' · ')}
                 </p>
               </div>
               <div className="flex items-center gap-2">
-                <button type="button" aria-label="Previous term" disabled={termIdx <= 0} onClick={() => setTerm(terms[termIdx - 1])}
+                <button type="button" aria-label="Previous term" disabled={termIdx <= 0} onClick={() => { setTerm(terms[termIdx - 1]); setActiveId(null); }}
                   className="w-9 h-9 rounded-full flex items-center justify-center disabled:opacity-30"
                   style={{ background: 'rgba(255,255,255,0.06)', border: `1px solid ${LINE}` }}><ChevronLeft className="w-4 h-4" /></button>
                 <span className="text-sm font-extrabold min-w-[4.5rem] text-center">{activeTerm}</span>
-                <button type="button" aria-label="Next term" disabled={termIdx < 0 || termIdx >= terms.length - 1} onClick={() => setTerm(terms[termIdx + 1])}
+                <button type="button" aria-label="Next term" disabled={termIdx < 0 || termIdx >= terms.length - 1} onClick={() => { setTerm(terms[termIdx + 1]); setActiveId(null); }}
                   className="w-9 h-9 rounded-full flex items-center justify-center disabled:opacity-30"
                   style={{ background: 'rgba(255,255,255,0.06)', border: `1px solid ${LINE}` }}><ChevronRight className="w-4 h-4" /></button>
               </div>
             </header>
 
-            {/* view tabs */}
             <div role="tablist" aria-label="Report type" className="flex flex-wrap gap-2">
               {tabs.map(({ key, title, Icon }) => {
                 const on = view === key;
@@ -381,19 +447,47 @@ export default function MyMarks() {
               })}
             </div>
 
-            {/* stat cards */}
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-              <StatCard Icon={TrendingUp} value={headPct == null ? '—' : `${headPct}%`} label={headLabel} />
-              <StatCard Icon={ClipboardCheck} value={`${rows.filter(r => r.marks != null).length} / ${rows.length}`} label="Assessments marked" />
-              <StatCard Icon={Target} value={`${line}%`} label="Passing line" />
-            </div>
+            {/* Result + chart */}
+            <div className="grid gap-4 md:grid-cols-[300px_minmax(0,1fr)]">
+              <section className="rounded-3xl p-5 flex flex-col" style={cardStyle}>
+                <p className="text-sm font-bold" style={{ color: MUTED }}>{headLabel}</p>
+                <p className="font-display font-extrabold text-5xl leading-none mt-2" style={{ color: headPct == null ? MUTED : statusColor(headPct, line) }}>
+                  {headPct == null ? '—' : `${headPct}%`}
+                </p>
+                <div className="mt-3 min-h-[1.75rem]">
+                  {headDecision ? <DecisionBadge decision={headDecision} /> : <span className="text-xs" style={{ color: MUTED }}>Waiting for marks</span>}
+                </div>
 
-            {/* chart + side cards */}
-            <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_230px]">
-              <section className="rounded-3xl p-4 sm:p-5" style={cardStyle}>
-                <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
+                <div className="mt-4">
+                  <div className="relative h-3 rounded-full" style={{ background: '#09090a' }}>
+                    <div className="h-full rounded-full" style={{ width: `${Math.min(100, headPct || 0)}%`, background: `linear-gradient(90deg, #c2410c, ${ACCENT_SOFT})` }} />
+                    <span aria-hidden className="absolute -top-1 -bottom-1 w-0.5 rounded" style={{ left: `${line}%`, background: '#fff', opacity: 0.75 }} />
+                  </div>
+                  <div className="flex justify-between text-[11px] mt-1.5" style={{ color: MUTED }}>
+                    <span>0%</span><span>Pass {line}%</span>
+                  </div>
+                </div>
+
+                <dl className="mt-4">
+                  {detailRows.map(r => (
+                    <div key={r.label} className="flex items-center justify-between py-2.5 text-sm" style={{ borderTop: `1px solid ${LINE}` }}>
+                      <dt style={{ color: MUTED }}>{r.label}</dt>
+                      <dd className="font-extrabold">{r.value}</dd>
+                    </div>
+                  ))}
+                </dl>
+
+                <button type="button" onClick={() => setShowReport(true)}
+                  className="mt-auto pt-0 w-full py-3 rounded-full font-extrabold text-sm text-white transition-transform active:scale-[0.98] inline-flex items-center justify-center gap-2"
+                  style={{ background: ACCENT, boxShadow: '0 14px 28px -14px #ea580c', marginTop: '1rem' }}>
+                  <FileText className="w-4 h-4" /> View full report
+                </button>
+              </section>
+
+              <section className="rounded-3xl p-4 sm:p-5 min-w-0" style={cardStyle}>
+                <div className="flex flex-wrap items-baseline justify-between gap-2 mb-1">
                   <h2 className="font-display font-extrabold text-lg">{formativeView ? 'Formative marks' : `${activeTerm} marks`}</h2>
-                  <span className="text-xs" style={{ color: MUTED }}>Each point is one assessment (%)</span>
+                  <span className="text-xs" style={{ color: MUTED }}>Each point is one assessment</span>
                 </div>
                 {chartRows.length === 0 ? (
                   <p className="text-sm text-center py-16" style={{ color: MUTED }}>
@@ -403,69 +497,15 @@ export default function MyMarks() {
                   <MarksChart rows={chartRows} line={line} activeId={activeId} onActive={setActiveId} />
                 )}
               </section>
-
-              <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-1 content-start">
-                <section className="rounded-3xl p-4 flex flex-col gap-3" style={cardStyle}>
-                  <span className="w-10 h-10 rounded-full flex items-center justify-center text-white" style={{ background: ACCENT_GRAD }}><Percent className="w-5 h-5" /></span>
-                  <div>
-                    <p className="text-xs" style={{ color: MUTED }}>{formativeView ? 'Formative average' : 'Comprehensive mark'}</p>
-                    <p className="font-display font-extrabold text-3xl leading-tight">
-                      {whole(formativeView ? sum.fa_avg : sum.ca)}
-                      <span className="text-sm font-bold ml-1" style={{ color: MUTED }}>/ {mw}</span>
-                    </p>
-                  </div>
-                </section>
-
-                <section className="rounded-3xl p-4" style={cardStyle}>
-                  <div className="flex items-center justify-between gap-2 mb-2">
-                    <p className="text-sm font-bold">{formativeView ? `${chartRows.length} assessments` : 'Your parts'}</p>
-                    <button type="button" onClick={scrollToList} className="text-[11px] font-bold px-2.5 py-1 rounded-full"
-                      style={{ background: 'rgba(255,255,255,0.07)', border: `1px solid ${LINE}`, color: INK }}>Details</button>
-                  </div>
-                  {bars.length === 0 ? <p className="text-xs py-6 text-center" style={{ color: MUTED }}>Nothing to show yet</p> : <MiniBars items={bars} line={line} />}
-                </section>
-              </div>
-            </div>
-          </main>
-
-          {/* ── Side panel: result popup + assessments ───────────────── */}
-          <aside className="rounded-3xl p-3 sm:p-4 space-y-5" style={{ background: '#111112', border: `1px solid ${LINE}` }}>
-            <div className="relative z-10 rounded-3xl p-5 xl:-ml-12"
-              style={{ background: 'linear-gradient(145deg, #232326, #1b1b1d)', border: `1px solid ${LINE}`, boxShadow: '0 30px 50px -20px #000' }}>
-              <h2 className="font-display font-extrabold text-xl">{headLabel}</h2>
-              <div className="mt-1 flex items-center gap-2 flex-wrap">
-                {headDecision ? <DecisionBadge decision={headDecision} /> : <span className="text-sm" style={{ color: MUTED }}>Waiting for marks</span>}
-              </div>
-
-              <div className="mt-5">
-                <div className="relative h-3 rounded-full" style={{ background: '#09090a' }}>
-                  <div className="h-full rounded-full" style={{ width: `${Math.min(100, headPct || 0)}%`, background: `linear-gradient(90deg, #c2410c, ${ACCENT_SOFT})` }} />
-                  <span aria-hidden className="absolute -top-1 -bottom-1 w-0.5 rounded" style={{ left: `${line}%`, background: '#fff', opacity: 0.7 }} />
-                </div>
-                <div className="flex justify-between text-[11px] mt-1.5" style={{ color: MUTED }}>
-                  <span>{headPct == null ? '—' : `${headPct}%`}</span>
-                  <span>Pass {line}%</span>
-                </div>
-              </div>
-
-              <div className="text-center mt-4">
-                <p className="font-bold text-sm">{selected.name}</p>
-                <p className="text-xs mt-0.5" style={{ color: MUTED }}>{[selected.code, selected.teacher_name].filter(Boolean).join(' · ')}</p>
-              </div>
-
-              <button type="button" onClick={scrollToList}
-                className="w-full mt-4 py-3 rounded-full font-extrabold text-sm text-white transition-transform active:scale-[0.98]"
-                style={{ background: ACCENT, boxShadow: '0 14px 28px -14px #ea580c' }}>
-                View assessments
-              </button>
             </div>
 
-            <section ref={listRef} className="scroll-mt-4">
-              <h2 className="font-display font-extrabold text-lg mb-2 px-1">Your assessments</h2>
+            {/* Assessments */}
+            <section className="rounded-3xl p-4 sm:p-5" style={cardStyle}>
+              <h2 className="font-display font-extrabold text-lg mb-3">Your assessments</h2>
               {rows.length === 0 ? (
-                <p className="text-sm px-1 py-6" style={{ color: MUTED }}>Marks will appear here once your teacher publishes them.</p>
+                <p className="text-sm py-6 text-center" style={{ color: MUTED }}>Marks will appear here once your teacher publishes them.</p>
               ) : (
-                <ul className="space-y-1">
+                <ul className="grid gap-2.5 md:grid-cols-2">
                   {rows.map(r => (
                     <AssessmentItem key={r.id} row={r} line={line} showType={!formativeView}
                       selected={(activeId || chartRows[chartRows.length - 1]?.id) === r.id}
@@ -473,14 +513,16 @@ export default function MyMarks() {
                   ))}
                 </ul>
               )}
-              <p className="flex items-start gap-2 text-xs mt-4 px-1" style={{ color: MUTED }}>
+              <p className="flex items-start gap-2 text-xs mt-4" style={{ color: MUTED }}>
                 <Info className="w-4 h-4 flex-shrink-0 mt-px" />
                 <span>Only marks your teacher has approved are shown.</span>
               </p>
             </section>
-          </aside>
+          </main>
         </div>
       )}
+
+      {showReport && <ReportModal modules={modules} term={activeTerm} year={data?.academic_year} onClose={() => setShowReport(false)} />}
     </div>
   );
 }
