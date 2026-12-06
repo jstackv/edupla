@@ -679,6 +679,9 @@ export default function TeacherAssessments() {
 
   function buildReportView(sm, mode, sortMode = 'performance') {
     const formativeOnly = mode === 'formative';
+    // The Integrated assessment only exists in the report when one has been recorded
+    // (created) for this module/class/term — otherwise it is not even mentioned.
+    const hasIA = sm.assessments.some(a => a.type === 'IA');
     const pctOf = (st) => (formativeOnly ? st.fa_pct : st.result_pct);
     // Order by performance — highest % first, students with no result yet at
     // the bottom, ties broken alphabetically. Equal % share the same rank
@@ -703,9 +706,10 @@ export default function TeacherAssessments() {
     });
     return {
       formativeOnly,
+      hasIA,
       sortMode,
       students,
-      label: formativeOnly ? 'Formative assessments only' : 'Complete report (Formative + Integrated + Comprehensive)',
+      label: formativeOnly ? 'Formative assessments only' : (hasIA ? 'Complete report (Formative + Integrated + Comprehensive)' : 'Complete report (Formative + Comprehensive)'),
       assessments: formativeOnly ? sm.assessments.filter(a => a.type === 'FA') : sm.assessments,
       stats: formativeOnly
         ? { class_average_pct: sm.stats.fa_class_average_pct, competent: sm.stats.fa_competent, not_yet_competent: sm.stats.fa_not_yet_competent }
@@ -726,7 +730,7 @@ export default function TeacherAssessments() {
     const head = view.assessments.map(a => `<th>${esc(a.title)}<br><small>/${a.max_marks}</small></th>`).join('');
     const summaryCols = view.formativeOnly
       ? `<th>Formative avg<br><small>/${mw}</small></th><th>%</th><th>Decision</th>`
-      : `<th>Formative avg<br><small>/${mw}</small></th><th>Integrated avg<br><small>/${mw}</small></th><th>Comprehensive<br><small>/${mw}</small></th><th>Term %</th><th>Decision</th>`;
+      : `<th>Formative avg<br><small>/${mw}</small></th>${view.hasIA ? `<th>Integrated avg<br><small>/${mw}</small></th>` : ''}<th>Comprehensive<br><small>/${mw}</small></th><th>Term %</th><th>Decision</th>`;
     const rows = view.students.map(({ st, rank }) => {
       const pc = view.pctOf(st);
       const dec = view.decisionOf(st);
@@ -734,12 +738,12 @@ export default function TeacherAssessments() {
       const marks = view.assessments.map(a => `<td>${wholeMark(st.scores[a.id]?.marks)}</td>`).join('');
       const tail = view.formativeOnly
         ? `<td>${wholeMark(st.fa_avg)}</td><td><b>${pc == null ? '—' : f(pc) + '%'}</b></td><td class="${decCls}"><b>${dec || '—'}</b></td>`
-        : `<td>${wholeMark(st.fa_avg)}</td><td>${wholeMark(st.ia_avg)}</td><td>${wholeMark(st.ca)}</td><td><b>${pc == null ? '—' : f(pc) + '%'}</b></td><td class="${decCls}"><b>${dec || '—'}</b></td>`;
+        : `<td>${wholeMark(st.fa_avg)}</td>${view.hasIA ? `<td>${wholeMark(st.ia_avg)}</td>` : ''}<td>${wholeMark(st.ca)}</td><td><b>${pc == null ? '—' : f(pc) + '%'}</b></td><td class="${decCls}"><b>${dec || '—'}</b></td>`;
       return `<tr><td>${rank ?? '—'}</td><td class="l">${esc(st.name)}</td>${marks}${tail}</tr>`;
     }).join('');
     const note = view.formativeOnly
       ? `Formative avg = (sum of all formative marks × ${mw}) ÷ (sum of all formative maximums). % = Formative avg ÷ ${mw}. Marks are rounded to whole numbers (percentages keep their decimal so ranks stay separate); ${view.sortMode === 'alphabetical' ? 'students are listed alphabetically' : 'students are ranked by performance (highest first)'}.`
-      : `Each type's mark = (sum of its marks × ${mw}) ÷ (sum of its maximums). Term % = (Formative + Comprehensive) ÷ (2 × ${mw}); when an Integrated assessment has been recorded it is included: (Formative + Integrated + Comprehensive) ÷ (3 × ${mw}). Marks are rounded to whole numbers (percentages keep their decimal so ranks stay separate); ${view.sortMode === 'alphabetical' ? 'students are listed alphabetically' : 'students are ranked by performance (highest first)'}.`;
+      : `Each type's mark = (sum of its marks × ${mw}) ÷ (sum of its maximums). Term % = ${view.hasIA ? `(Formative + Integrated + Comprehensive) ÷ (3 × ${mw})` : `(Formative + Comprehensive) ÷ (2 × ${mw})`}. Marks are rounded to whole numbers (percentages keep their decimal so ranks stay separate); ${view.sortMode === 'alphabetical' ? 'students are listed alphabetically' : 'students are ranked by performance (highest first)'}.`;
     const w = window.open('', '_blank');
     if (!w) { toast.error('Allow pop-ups to print the report'); return; }
     w.document.write(`<!doctype html><html><head><title>${esc(summary.course.name)} – ${esc(summary.term)} ${view.formativeOnly ? 'formative' : 'complete'} marks report</title><style>
@@ -1623,7 +1627,7 @@ export default function TeacherAssessments() {
             <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', padding: '14px 24px 0' }}>
               {[
                 { key: 'formative', title: 'Formative only', hint: 'All formative assessments, their average over the module weight, % and decision' },
-                { key: 'complete',  title: 'Complete',       hint: 'All formatives, the integrated and the comprehensive' },
+                { key: 'complete',  title: 'Complete',       hint: summary?.assessments?.some(a => a.type === 'IA') ? 'All formatives, the integrated and the comprehensive' : 'All formatives and the comprehensive' },
               ].map(o => {
                 const on = reportMode === o.key;
                 return (
@@ -1664,7 +1668,7 @@ export default function TeacherAssessments() {
             <div style={{ padding: '10px 24px 4px', fontSize: 12, color: dark ? '#7b839a' : '#6b7280', lineHeight: 1.5 }}>
               {reportView.formativeOnly
                 ? <>Formative avg = (sum of all formative marks × {summary.course.total_marks}) ÷ (sum of all formative maximums). % = Formative avg ÷ {summary.course.total_marks}. Passing line {summary.stats.passing_line}%. Marks are rounded to whole numbers; percentages keep their decimal so ranks stay separate.</>
-                : <>Each type's mark = (sum of its marks × {summary.course.total_marks}) ÷ (sum of its maximums). Term % = (Formative + Comprehensive) ÷ (2 × {summary.course.total_marks}); when an Integrated assessment has been recorded it is included: (Formative + Integrated + Comprehensive) ÷ (3 × {summary.course.total_marks}). Passing line {summary.stats.passing_line}%. Marks are rounded to whole numbers; percentages keep their decimal so ranks stay separate.</>}
+                : <>Each type's mark = (sum of its marks × {summary.course.total_marks}) ÷ (sum of its maximums). Term % = {reportView.hasIA ? `(Formative + Integrated + Comprehensive) ÷ (3 × ${summary.course.total_marks})` : `(Formative + Comprehensive) ÷ (2 × ${summary.course.total_marks})`}. Passing line {summary.stats.passing_line}%. Marks are rounded to whole numbers; percentages keep their decimal so ranks stay separate.</>}
             </div>
 
             {/* Order of the list — Print / PDF follows whatever is chosen here */}
@@ -1705,7 +1709,7 @@ export default function TeacherAssessments() {
                         })}
                         {(reportView.formativeOnly
                           ? [`Formative avg /${summary.course.total_marks}`, '%', 'Decision']
-                          : [`Formative avg /${summary.course.total_marks}`, `Integrated avg /${summary.course.total_marks}`, `Comprehensive /${summary.course.total_marks}`, 'Term %', 'Decision']
+                          : [`Formative avg /${summary.course.total_marks}`, ...(reportView.hasIA ? [`Integrated avg /${summary.course.total_marks}`] : []), `Comprehensive /${summary.course.total_marks}`, 'Term %', 'Decision']
                         ).map(h => (
                           <th key={h} style={{ padding: '9px 12px', textAlign: 'center', background: dark ? '#1b2233' : '#eef4ff', color: dark ? '#9db4e8' : '#1e3a8a', fontSize: 11, fontWeight: 800, whiteSpace: 'nowrap', borderBottom: `1px solid ${dark ? '#262626' : '#e5e7eb'}` }}>{h}</th>
                         ))}
@@ -1726,7 +1730,7 @@ export default function TeacherAssessments() {
                             <td className="ta-mono" style={{ padding: '8px 12px', textAlign: 'center', fontWeight: 700, background: dark ? '#1b223322' : '#f5f9ff' }}>{fmt(st.fa_avg)}</td>
                             {!reportView.formativeOnly && (
                               <>
-                                <td className="ta-mono" style={{ padding: '8px 12px', textAlign: 'center', fontWeight: 700, background: dark ? '#1b223322' : '#f5f9ff' }}>{fmt(st.ia_avg)}</td>
+                                {reportView.hasIA && <td className="ta-mono" style={{ padding: '8px 12px', textAlign: 'center', fontWeight: 700, background: dark ? '#1b223322' : '#f5f9ff' }}>{fmt(st.ia_avg)}</td>}
                                 <td className="ta-mono" style={{ padding: '8px 12px', textAlign: 'center', fontWeight: 700, background: dark ? '#1b223322' : '#f5f9ff' }}>{fmt(st.ca)}</td>
                               </>
                             )}

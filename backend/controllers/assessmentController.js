@@ -87,7 +87,7 @@ function computeTermMarks(entries, mw) {
   if (IA != null && (FA != null || CA != null)) result_pct = Math.min(Math.round((((FA || 0) + IA + (CA || 0)) * 100) / (mw * 3) * 10) / 10, 100);
   else if (FA != null || CA != null) result_pct = Math.min(Math.round((((FA || 0) + (CA || 0)) * 100) / (mw * 2) * 10) / 10, 100);
   else if (IA != null) result_pct = Math.min(Math.round((IA * 100) / mw * 10) / 10, 100);
-  return { FA, IA, CA, fa_pct, result_pct };
+  return { FA, IA, CA, fa_pct, result_pct, pooled };
 }
 
 // Mean of a list of numbers, null when empty, rounded to 2 decimals.
@@ -2743,11 +2743,13 @@ exports.studentGetMyMarks = async (req, res) => {
             remarks: approved != null ? (m.remarks || null) : null,
           };
         }).filter(Boolean);
-        const { FA, IA, CA, fa_pct, result_pct } = computeTermMarks(rows.map(r => ({ type: r.type, raw: r.marks, max: r.max_marks })), mw);
+        const { FA, IA, CA, fa_pct, result_pct, pooled } = computeTermMarks(rows.map(r => ({ type: r.type, raw: r.marks, max: r.max_marks })), mw);
         terms[term] = {
           assessments: rows,
           summary: {
             fa_avg: FA, ia_avg: IA, ca: CA, fa_pct, result_pct,
+            // marks and maximums added up per type — lets the page show the working
+            parts: { FA: pooled.FA, IA: pooled.IA, CA: pooled.CA },
             decision: computeDecision(result_pct, course.category),
             fa_decision: computeDecision(fa_pct, course.category),
           },
