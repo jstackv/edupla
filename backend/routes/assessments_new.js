@@ -83,6 +83,7 @@ router.post('/teacher/attempts/:attemptId/grade',        isAuthenticated, isTeac
 // Student: get all courses assigned to their class
 const { isStudent } = require('../middleware/auth');
 router.get('/student/courses', isAuthenticated, isStudent, ctrl.studentGetCourses);
+router.get('/student/marks', isAuthenticated, isStudent, ctrl.studentGetMyMarks);   // My Marks page
 
 // ── STUDENT: online-quiz feature (browse, attempt, submit) ────────────────
 router.get('/student/assessments',                      isAuthenticated, isStudent, ctrl.studentGetSharedAssessments);

@@ -42,6 +42,7 @@ const TeacherGroups = lazy(() => import('./pages/teacher/Groups'));
 const StudentDashboard = lazy(() => import('./pages/student/Dashboard'));
 const StudentClasses = lazy(() => import('./pages/student/Classes'));
 const StudentDocuments = lazy(() => import('./pages/student/Documents'));
+const StudentMyMarks = lazy(() => import('./pages/student/MyMarks'));
 const StudentAssignments = lazy(() => import('./pages/student/Assignments'));
 const StudentAnnouncements = lazy(() => import('./pages/student/Announcements'));
 const StudentGroups = lazy(() => import('./pages/student/Groups'));
@@ -339,6 +340,7 @@ function AppRoutes() {
       <Route path="/student/announcements" element={<StudentRoute><StudentAnnouncements /></StudentRoute>} />
       <Route path="/student/groups"        element={<StudentRoute><StudentGroups /></StudentRoute>} />
       <Route path="/student/assessments"   element={<StudentRoute><StudentAssessments /></StudentRoute>} />
+      <Route path="/student/my-marks"      element={<StudentRoute><StudentMyMarks /></StudentRoute>} />
       <Route path="/student/assessments/:id/attempt" element={<StudentRoute><AttemptAssessment /></StudentRoute>} />
 
       {/* Admin routes — dashboard routes to correct dashboard based on role */}

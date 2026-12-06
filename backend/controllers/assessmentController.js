@@ -59,6 +59,37 @@ function roundMark(v) {
   return Number.isFinite(n) ? Math.round(n) : null;
 }
 
+/* ── Term marks of ONE student in ONE module ───────────────────────────────
+   entries: [{ type: 'FA'|'IA'|'CA', raw: mark or null, max: maximum }]
+   Marks and maximums of every assessment of a type are POOLED:
+     type mark = (sum of marks × module weight) ÷ (sum of maximums)
+   e.g. 0/100 + 10/10 on weight 100 → (10 × 100) ÷ 110 = 9, not the mean of two
+   separately-scaled marks (0 and 100 → 50).
+   Term result:
+     • Integrated recorded (with a Formative and/or Comprehensive): (FA + IA + CA) ÷ (3 × weight)
+     • No integrated assessment:                                    (FA + CA) ÷ (2 × weight)
+     • Integrated mark alone:                                       IA ÷ weight
+   A missing FA or CA counts as 0 once something else is recorded.
+   Used by the teacher's Marks Report AND the student's My Marks page, so both
+   always agree. */
+function computeTermMarks(entries, mw) {
+  const pooled = { FA: { got: 0, max: 0 }, IA: { got: 0, max: 0 }, CA: { got: 0, max: 0 } };
+  entries.forEach(({ type, raw, max }) => {
+    if (raw != null && max && pooled[type]) { pooled[type].got += raw; pooled[type].max += max; }
+  });
+  const pool = (t) => (pooled[t].max > 0 ? Math.round((pooled[t].got * mw / pooled[t].max) * 100) / 100 : null);
+  const FA = pool('FA');
+  const IA = pool('IA');
+  const CA = pool('CA');
+  // Formative-only view: average of all formatives over the module weight.
+  const fa_pct = FA != null && mw ? Math.min(Math.round((FA * 100) / mw * 10) / 10, 100) : null;
+  let result_pct = null;
+  if (IA != null && (FA != null || CA != null)) result_pct = Math.min(Math.round((((FA || 0) + IA + (CA || 0)) * 100) / (mw * 3) * 10) / 10, 100);
+  else if (FA != null || CA != null) result_pct = Math.min(Math.round((((FA || 0) + (CA || 0)) * 100) / (mw * 2) * 10) / 10, 100);
+  else if (IA != null) result_pct = Math.min(Math.round((IA * 100) / mw * 10) / 10, 100);
+  return { FA, IA, CA, fa_pct, result_pct };
+}
+
 // Mean of a list of numbers, null when empty, rounded to 2 decimals.
 function meanOrNull(list) {
   const v = list.filter(x => x != null && !Number.isNaN(x));
@@ -2566,35 +2597,18 @@ exports.teacherMarksSummary = async (req, res) => {
     const students = (cls.students || [])
       .map(st => {
         const scores = {};
-        // Marks and maximums of every assessment of a type are POOLED:
-        //   type mark = (sum of marks × module weight) ÷ (sum of maximums)
-        // e.g. 0/100 + 10/10 on weight 100 → (10 × 100) ÷ 110 = 9, not the
-        // mean of two separately-scaled marks (0 and 100 → 50).
-        const pooled = { FA: { got: 0, max: 0 }, IA: { got: 0, max: 0 }, CA: { got: 0, max: 0 } };
+        // Pooled formative / integrated / comprehensive marks and the term result —
+        // see computeTermMarks (shared with the student's My Marks page).
+        const entries = [];
         assessments.forEach(a => {
           const raw = markOf[`${a._id}:${st._id}`];
           const max = assessmentMax({ ...a, course_id: course });
           const hasMark = raw != null;
           const onMw = hasMark ? scaleScore(raw, max, mw) : null;
           scores[a._id] = { marks: hasMark ? raw : null, max, pct: hasMark && max ? Math.round((raw / max) * 1000) / 10 : null, on_mw: onMw };
-          if (hasMark && max && pooled[a.type]) { pooled[a.type].got += raw; pooled[a.type].max += max; }
+          entries.push({ type: a.type, raw: hasMark ? raw : null, max });
         });
-        const pool = (t) => (pooled[t].max > 0 ? Math.round((pooled[t].got * mw / pooled[t].max) * 100) / 100 : null);
-        const FA = pool('FA');
-        const IA = pool('IA');
-        const CA = pool('CA');
-        // Formative-only view: average of all formatives over the module weight.
-        const fa_pct = FA != null && mw ? Math.min(Math.round((FA * 100) / mw * 10) / 10, 100) : null;
-        // Term result:
-        //  • Integrated assessment recorded (with a Formative and/or Comprehensive):
-        //      (FA + IA + CA) ÷ (3 × weight)
-        //  • No integrated assessment:  (FA + CA) ÷ (2 × weight)
-        //  • Integrated mark alone:      IA ÷ weight
-        // A missing FA or CA counts as 0 once something else is recorded.
-        let result_pct = null;
-        if (IA != null && (FA != null || CA != null)) result_pct = Math.min(Math.round((((FA || 0) + IA + (CA || 0)) * 100) / (mw * 3) * 10) / 10, 100);
-        else if (FA != null || CA != null) result_pct = Math.min(Math.round((((FA || 0) + (CA || 0)) * 100) / (mw * 2) * 10) / 10, 100);
-        else if (IA != null) result_pct = Math.min(Math.round((IA * 100) / mw * 10) / 10, 100);
+        const { FA, IA, CA, fa_pct, result_pct } = computeTermMarks(entries, mw);
         return {
           student_id: st._id, name: st.name, scores,
           fa_avg: FA, ia_avg: IA, ca: CA,
@@ -2677,6 +2691,79 @@ function getGrade(obtained, max) {
   if (pct >= 50) return 'D';
   return 'F';
 }
+
+/* ─────────── Student: "My Marks" — own marks per module and assessment ───────────
+   Only APPROVED marks are shown (the approved snapshot the reports use): a draft or
+   still-under-review mark never reaches the student. An assessment is listed once its
+   marks are approved (or the student has an approved mark in it). ───────────────── */
+exports.studentGetMyMarks = async (req, res) => {
+  try {
+    const myClasses = await Class.find({ students: req.user.id }).select('name').lean();
+    if (!myClasses.length) return res.json({ academic_year: null, years: [], modules: [] });
+    const classIds = myClasses.map(c => c._id);
+
+    const ownerId = await resolveOwnerId(req.user);
+    const activeYear = await getActiveYearDoc(ownerId);
+
+    // Every assessment of the student's class(es); the years they span drive the year picker.
+    const allAssessments = await Assessment.find({ class_id: { $in: classIds } })
+      .select('title course_id class_id type term academic_year max_marks mode created_at').sort({ created_at: 1 }).lean();
+    const years = [...new Set(allAssessments.map(a => a.academic_year))].sort().reverse();
+    if (activeYear?.name && !years.includes(activeYear.name)) years.unshift(activeYear.name);
+    const academic_year = req.query.academic_year || activeYear?.name || years[0] || null;
+    const assessments = allAssessments.filter(a => a.academic_year === academic_year);
+
+    const assessmentIds = assessments.map(a => a._id);
+    const [submissions, myMarks, courses] = await Promise.all([
+      AssessmentSubmission.find({ assessment_id: { $in: assessmentIds } }).select('assessment_id status').lean(),
+      Mark.find({ student_id: req.user.id, assessment_id: { $in: assessmentIds } }).select('assessment_id approved_marks remarks').lean(),
+      Course.find({ $or: [{ class_id: { $in: classIds } }, { class_ids: { $in: classIds } }] })
+        .populate('teacher_id', 'name').select('name code total_marks category teacher_id').lean(),
+    ]);
+    const approvedAssessments = new Set(submissions.filter(sb => sb.status === 'approved').map(sb => String(sb.assessment_id)));
+    const markOf = {};
+    myMarks.forEach(m => { markOf[String(m.assessment_id)] = m; });
+
+    const TERMS = ['Term 1', 'Term 2', 'Term 3'];
+    const modules = courses.map(course => {
+      const mw = course.total_marks || 100;
+      const mine = assessments.filter(a => String(a.course_id) === String(course._id));
+      const terms = {};
+      TERMS.forEach(term => {
+        const rows = mine.filter(a => a.term === term).map(a => {
+          const m = markOf[String(a._id)];
+          const approved = m && m.approved_marks != null ? roundMark(m.approved_marks) : null;
+          // visible once approved for the class, or when this student already has an approved mark
+          if (!approvedAssessments.has(String(a._id)) && approved == null) return null;
+          const max = assessmentMax({ ...a, course_id: course });
+          return {
+            id: a._id, title: a.title, type: a.type, max_marks: max,
+            marks: approved,
+            pct: approved != null && max ? Math.round((approved / max) * 1000) / 10 : null,
+            remarks: approved != null ? (m.remarks || null) : null,
+          };
+        }).filter(Boolean);
+        const { FA, IA, CA, fa_pct, result_pct } = computeTermMarks(rows.map(r => ({ type: r.type, raw: r.marks, max: r.max_marks })), mw);
+        terms[term] = {
+          assessments: rows,
+          summary: {
+            fa_avg: FA, ia_avg: IA, ca: CA, fa_pct, result_pct,
+            decision: computeDecision(result_pct, course.category),
+            fa_decision: computeDecision(fa_pct, course.category),
+          },
+        };
+      });
+      return {
+        id: course._id, name: course.name, code: course.code || '', category: course.category || null,
+        total_marks: mw, teacher_name: course.teacher_id?.name || null,
+        passing_line: passingLineForCategory(course.category),
+        terms,
+      };
+    }).sort((a, b) => (a.name || '').localeCompare(b.name || ''));
+
+    res.json({ academic_year, years, terms: TERMS, modules });
+  } catch (err) { res.status(500).json({ message: err.message }); }
+};
 
 /* ─────────── Student: get all courses for their enrolled class ─────────── */
 exports.studentGetCourses = async (req, res) => {

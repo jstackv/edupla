@@ -14,7 +14,7 @@ import {
   GraduationCap, BookMarked, Notebook, Shield, UserCheck,
   UserCircle, Settings, Bell, Search, Home,
   Layers, UserPlus, AlertTriangle, X, Crown, ClipboardCheck,
-  Building2, Wallet, MessageCircle, Activity, Laptop2, ShieldCheck,
+  Building2, Wallet, MessageCircle, Activity, Laptop2, ShieldCheck, Award,
 } from 'lucide-react';
 import NotificationPanel from './NotificationPanel';
 import LanguageSwitcher from './LanguageSwitcher';
@@ -44,6 +44,7 @@ const StudentLinks = [
   { to: '/student/documents',     icon: Notebook,        labelKey: 'nav.studyMaterials',    section: 'manage' },
   { to: '/student/assignments',   icon: ClipboardList,   labelKey: 'nav.tasks',             section: 'manage' },
   { to: '/student/assessments',   icon: ClipboardCheck,  labelKey: 'nav.examsQuizzes',      section: 'manage' },
+  { to: '/student/my-marks',      icon: Award,           labelKey: 'nav.myMarks',           section: 'manage' },
   { to: '/student/announcements', icon: Megaphone,       labelKey: 'nav.broadcasts',        section: 'manage' },
   { to: '/student/groups',        icon: MessageCircle,   labelKey: 'nav.discussion',        section: 'manage' },
 ];
