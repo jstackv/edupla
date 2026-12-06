@@ -6,23 +6,24 @@ import { Award, BookOpen, ClipboardCheck, TrendingUp, CheckCircle2, AlertCircle,
 
 /* ══════════════════════════════════════════════════════════════════════
    MY MARKS (student)
-   Two views, like the teacher's Marks Report:
-     • All Formative Assessments — every formative assessment of the term with
-       the mark you got in each, and your formative average.
-     • <Term> Report — formative + comprehensive (+ integrated, but only when
-       one has been recorded) combined into your term result.
-   Only APPROVED marks are shown. Figures come from the same formulas as the
-   teacher's report, so the two always agree.
+   • If the class has more than one module, the student first picks a module.
+   • Two views:
+       – All Formative Assessments: every formative assessment of the term.
+       – <Term> Report: formative + comprehensive (+ integrated, only when
+         one has been recorded) combined into the term result.
+   • Layout is vertical: headline result → summary of each part → the
+     individual assessments in a card grid. No formulas are shown.
+   Only APPROVED marks are shown.
 ══════════════════════════════════════════════════════════════════════ */
 
 const TYPE_META = {
-  FA: { label: 'Formative',     plural: 'Formative assessments',   color: '#3b82f6' },
-  IA: { label: 'Integrated',    plural: 'Integrated assessment',   color: '#8b5cf6' },
+  FA: { label: 'Formative',     plural: 'Formative assessments',    color: '#3b82f6' },
+  IA: { label: 'Integrated',    plural: 'Integrated assessment',    color: '#8b5cf6' },
   CA: { label: 'Comprehensive', plural: 'Comprehensive assessment', color: '#f97316' },
 };
 const MODULE_COLORS = ['#ea580c', '#3b82f6', '#10b981', '#8b5cf6', '#ec4899', '#0ea5e9', '#f59e0b'];
 
-const whole = (v) => (v == null ? '—' : String(Math.round(Math.round(Number(v) * 1e6) / 1e6)));   // marks are whole numbers
+const whole = (v) => (v == null ? '—' : String(Math.round(Math.round(Number(v) * 1e6) / 1e6))); // marks are whole numbers
 const pctColor = (p, line) => (p == null ? 'var(--text-secondary)' : p >= line ? '#10b981' : p >= line - 10 ? '#f59e0b' : '#ef4444');
 
 function DecisionBadge({ decision }) {
@@ -37,93 +38,145 @@ function DecisionBadge({ decision }) {
   );
 }
 
-/* One assessment: its name, what you got, out of how many, and the percentage. */
-function AssessmentRow({ row, line }) {
-  const meta = TYPE_META[row.type] || { color: '#64748b' };
-  const missing = row.marks == null;
+function Bar({ pct, color }) {
   return (
-    <li className="grid items-center gap-x-3 gap-y-1.5 px-3 py-2.5 rounded-xl"
-      style={{ gridTemplateColumns: 'minmax(0,1fr) auto', background: 'rgba(127,127,127,0.06)', border: '1px solid var(--card-border)' }}>
-      <div className="flex items-center gap-2.5 min-w-0">
-        <span aria-hidden className="w-1.5 h-8 rounded-full flex-shrink-0" style={{ background: meta.color }} />
-        <div className="min-w-0">
-          <p className="font-bold text-sm truncate" style={{ color: 'var(--text-primary)' }}>{row.title}</p>
-          {row.remarks && <p className="text-[11px] text-muted italic truncate">“{row.remarks}”</p>}
-        </div>
+    <div className="h-2 rounded-full overflow-hidden" style={{ background: 'var(--card-border)' }}>
+      <div className="h-full rounded-full" style={{ width: `${Math.max(0, Math.min(pct || 0, 100))}%`, background: color }} />
+    </div>
+  );
+}
+
+/* ── Module picker (only when there is more than one module) ───────────── */
+function ModulePicker({ modules, selectedId, onSelect, term, view }) {
+  return (
+    <section aria-label="Choose a module">
+      <p className="text-sm font-extrabold mb-2" style={{ color: 'var(--text-primary)' }}>Choose a module</p>
+      <div role="tablist" aria-label="Module" className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-3">
+        {modules.map((m, i) => {
+          const color = MODULE_COLORS[i % MODULE_COLORS.length];
+          const on = m.id === selectedId;
+          const s = m.terms?.[term]?.summary || {};
+          const pct = view === 'formative' ? s.fa_pct : s.result_pct;
+          return (
+            <button key={m.id} type="button" role="tab" aria-selected={on} onClick={() => onSelect(m.id)}
+              className="flex items-center gap-3 p-3 rounded-2xl text-left transition-all active:scale-[0.99]"
+              style={on
+                ? { background: `${color}14`, border: `2px solid ${color}` }
+                : { background: 'var(--card-bg)', border: '2px solid var(--card-border)' }}>
+              <span className="w-11 h-11 rounded-xl flex items-center justify-center flex-shrink-0 text-white font-extrabold text-xs"
+                style={{ background: color }}>
+                {(m.code || m.name || '').slice(0, 3).toUpperCase()}
+              </span>
+              <span className="min-w-0 flex-1">
+                <span className="block font-extrabold text-sm leading-tight break-words" style={{ color: on ? color : 'var(--text-primary)' }}>{m.name}</span>
+                {m.teacher_name && <span className="block text-xs text-muted truncate">{m.teacher_name}</span>}
+              </span>
+              <span className="font-display font-extrabold text-base flex-shrink-0" style={{ color: pctColor(pct, m.passing_line) }}>
+                {pct == null ? '—' : `${pct}%`}
+              </span>
+            </button>
+          );
+        })}
       </div>
-      <p className="text-right whitespace-nowrap">
-        <span className="font-display font-extrabold text-xl" style={{ color: missing ? 'var(--text-secondary)' : 'var(--text-primary)' }}>{whole(row.marks)}</span>
-        <span className="text-xs text-muted font-bold"> / {row.max_marks}</span>
+    </section>
+  );
+}
+
+/* ── One assessment as a small vertical card ───────────────────────────── */
+function AssessmentCard({ row, line }) {
+  const meta = TYPE_META[row.type] || { color: '#64748b', label: '' };
+  const missing = row.marks == null;
+  const c = pctColor(row.pct, line);
+  return (
+    <li className="flex flex-col gap-3 p-4 rounded-2xl"
+      style={{ background: 'var(--card-bg)', border: '1px solid var(--card-border)', borderTop: `4px solid ${meta.color}` }}>
+      <div className="min-w-0">
+        <p className="text-[11px] font-extrabold" style={{ color: meta.color }}>{meta.label}</p>
+        <p className="font-bold text-sm leading-snug break-words" style={{ color: 'var(--text-primary)' }}>{row.title}</p>
+      </div>
+
+      <p className="flex items-baseline gap-1">
+        <span className="font-display font-extrabold text-3xl leading-none" style={{ color: missing ? 'var(--text-secondary)' : 'var(--text-primary)' }}>
+          {whole(row.marks)}
+        </span>
+        <span className="text-sm text-muted font-bold">/ {row.max_marks}</span>
       </p>
-      <div className="col-span-2 flex items-center gap-2.5">
-        <div className="flex-1 h-1.5 rounded-full overflow-hidden" style={{ background: 'var(--card-border)' }}>
-          <div className="h-full rounded-full" style={{ width: `${Math.min(row.pct || 0, 100)}%`, background: pctColor(row.pct, line) }} />
-        </div>
-        <span className="text-[11px] font-extrabold w-14 text-right" style={{ color: pctColor(row.pct, line) }}>{row.pct == null ? 'No mark' : `${row.pct}%`}</span>
+
+      <div>
+        <Bar pct={row.pct} color={c} />
+        <p className="text-xs font-extrabold mt-1.5" style={{ color: c }}>{row.pct == null ? 'Not marked yet' : `${row.pct}%`}</p>
       </div>
+
+      {row.remarks && (
+        <p className="text-xs text-muted italic pt-2 break-words" style={{ borderTop: '1px dashed var(--card-border)' }}>
+          “{row.remarks}”
+        </p>
+      )}
     </li>
   );
 }
 
-/* A block of assessments of one type, followed by the mark that type contributes. */
-function TypeSection({ type, rows, mw, value, parts, line, emptyNote }) {
+/* ── A group of assessments of one type ────────────────────────────────── */
+function TypeSection({ type, rows, line, emptyNote }) {
   const meta = TYPE_META[type];
   if (rows.length === 0 && !emptyNote) return null;
-  const many = rows.length > 1;
   return (
-    <section className="mb-3 last:mb-0">
-      <p className="flex items-center gap-2 text-[11px] font-extrabold uppercase tracking-wider mb-1.5 px-1" style={{ color: meta.color }}>
-        <span className="w-2 h-2 rounded-full" style={{ background: meta.color }} /> {meta.plural}
-      </p>
+    <section>
+      <h4 className="flex items-center gap-2 text-sm font-extrabold mb-2.5" style={{ color: meta.color }}>
+        <span className="w-2.5 h-2.5 rounded-full" style={{ background: meta.color }} />
+        {meta.plural}
+        {rows.length > 0 && <span className="text-xs font-bold text-muted">({rows.length})</span>}
+      </h4>
       {rows.length === 0 ? (
-        <p className="text-xs text-muted px-3 py-2.5 rounded-xl" style={{ border: '1px dashed var(--card-border)' }}>{emptyNote}</p>
+        <p className="text-xs text-muted px-3 py-3 rounded-xl" style={{ border: '1px dashed var(--card-border)' }}>{emptyNote}</p>
       ) : (
-        <ul className="space-y-1.5">{rows.map(r => <AssessmentRow key={r.id} row={r} line={line} />)}</ul>
-      )}
-      {rows.length > 0 && value != null && (
-        <div className="flex flex-wrap items-center justify-between gap-2 mt-2 px-3 py-2 rounded-xl"
-          style={{ background: `${meta.color}14`, border: `1px solid ${meta.color}33` }}>
-          <p className="text-xs" style={{ color: 'var(--text-secondary)' }}>
-            {many
-              ? <>Total <strong style={{ color: 'var(--text-primary)' }}>{whole(parts.got)} / {parts.max}</strong> → on module weight: ({whole(parts.got)} × {mw}) ÷ {parts.max}</>
-              : <>On module weight: ({whole(parts.got)} × {mw}) ÷ {parts.max}</>}
-          </p>
-          <p className="text-sm font-extrabold" style={{ color: meta.color }}>
-            {type === 'FA' ? 'Formative average' : type === 'IA' ? 'Integrated mark' : 'Comprehensive mark'}: {whole(value)} / {mw}
-          </p>
-        </div>
+        <ul className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-3">
+          {rows.map(r => <AssessmentCard key={r.id} row={r} line={line} />)}
+        </ul>
       )}
     </section>
   );
 }
 
+/* ── Summary tile for one part of the result ───────────────────────────── */
+function PartTile({ type, value, max }) {
+  const meta = TYPE_META[type];
+  const pct = value == null || !max ? null : Math.round((Number(value) / max) * 1000) / 10;
+  return (
+    <div className="p-4 rounded-2xl flex flex-col gap-2"
+      style={{ background: `${meta.color}12`, border: `1px solid ${meta.color}33` }}>
+      <p className="text-xs font-extrabold" style={{ color: meta.color }}>{meta.label}</p>
+      <p className="flex items-baseline gap-1">
+        <span className="font-display font-extrabold text-2xl leading-none" style={{ color: 'var(--text-primary)' }}>{whole(value)}</span>
+        <span className="text-xs text-muted font-bold">/ {max}</span>
+      </p>
+      <Bar pct={pct} color={meta.color} />
+    </div>
+  );
+}
+
+/* ── The module page ───────────────────────────────────────────────────── */
 function ModuleCard({ mod, term, view, color }) {
   const t = mod.terms?.[term] || { assessments: [], summary: {} };
   const sum = t.summary || {};
   const all = t.assessments || [];
   const mw = mod.total_marks;
   const line = mod.passing_line;
-  const parts = sum.parts || {};
 
   const fa = all.filter(r => r.type === 'FA');
-  const ia = all.filter(r => r.type === 'IA');      // only exists when an integrated assessment has been recorded
+  const ia = all.filter(r => r.type === 'IA'); // only when an integrated assessment has been recorded
   const ca = all.filter(r => r.type === 'CA');
   const formativeView = view === 'formative';
 
   const headPct = formativeView ? sum.fa_pct : sum.result_pct;
   const headDecision = formativeView ? sum.fa_decision : sum.decision;
-  const headLabel = formativeView ? 'Formative %' : `${term} result`;
+  const headLabel = formativeView ? 'Formative result' : `${term} result`;
   const hasAny = formativeView ? fa.length > 0 : all.length > 0;
-
-  // The working behind the term result, using only what applies.
-  const useIA = sum.ia_avg != null && (sum.fa_avg != null || sum.ca != null);
-  const termFormula = useIA
-    ? `(${whole(sum.fa_avg ?? 0)} + ${whole(sum.ia_avg)} + ${whole(sum.ca ?? 0)}) ÷ (3 × ${mw})`
-    : `(${whole(sum.fa_avg ?? 0)} + ${whole(sum.ca ?? 0)}) ÷ (2 × ${mw})`;
+  const hc = pctColor(headPct, line);
 
   return (
     <article className="rounded-3xl overflow-hidden" style={{ background: 'var(--card-bg)', border: '1px solid var(--card-border)' }}>
-      {/* header */}
+      {/* 1 · Module title */}
       <div className="relative p-4 sm:p-5" style={{ background: `linear-gradient(135deg, ${color}22, transparent 70%)` }}>
         <span aria-hidden className="absolute left-0 top-0 bottom-0 w-1.5" style={{ background: color }} />
         <div className="flex items-center gap-3.5 pl-1.5">
@@ -131,65 +184,60 @@ function ModuleCard({ mod, term, view, color }) {
             style={{ background: `linear-gradient(135deg, ${color}, ${color}bb)`, boxShadow: `0 10px 20px -10px ${color}` }}>
             {(mod.code || mod.name || '').slice(0, 3).toUpperCase()}
           </div>
-          <div className="flex-1 min-w-0">
-            <h3 className="font-display font-extrabold text-base sm:text-lg leading-tight break-words" style={{ color: 'var(--text-primary)' }}>{mod.name}</h3>
-            <p className="text-xs text-muted mt-0.5">{[mod.code, mod.teacher_name, `Module weight ${mw}`].filter(Boolean).join(' · ')}</p>
-          </div>
-          <div className="text-right flex-shrink-0">
-            <p className="text-[10px] font-extrabold uppercase tracking-wider text-muted">{headLabel}</p>
-            <p className="font-display font-extrabold text-2xl leading-tight" style={{ color: pctColor(headPct, line) }}>{headPct == null ? '—' : `${headPct}%`}</p>
-            <div className="mt-1"><DecisionBadge decision={headDecision} /></div>
+          <div className="min-w-0">
+            <h3 className="font-display font-extrabold text-lg sm:text-xl leading-tight break-words" style={{ color: 'var(--text-primary)' }}>{mod.name}</h3>
+            <p className="text-xs text-muted mt-0.5">{[mod.code, mod.teacher_name].filter(Boolean).join(' · ')}</p>
           </div>
         </div>
       </div>
 
-      <div className="px-3 sm:px-4 pb-4 pt-3">
+      <div className="p-4 sm:p-5 space-y-6">
         {!hasAny ? (
-          <p className="text-sm text-muted text-center py-6">
+          <p className="text-sm text-muted text-center py-8">
             {formativeView ? `No formative marks have been published for ${term} yet.` : `No marks have been published for ${term} yet.`}
           </p>
-        ) : formativeView ? (
-          <TypeSection type="FA" rows={fa} mw={mw} value={sum.fa_avg} parts={parts.FA || {}} line={line} />
         ) : (
           <>
-            <TypeSection type="FA" rows={fa} mw={mw} value={sum.fa_avg} parts={parts.FA || {}} line={line}
-              emptyNote={ca.length || ia.length ? 'No formative marks yet — counts as 0 in your term result until they are published.' : null} />
-            <TypeSection type="IA" rows={ia} mw={mw} value={sum.ia_avg} parts={parts.IA || {}} line={line} />
-            <TypeSection type="CA" rows={ca} mw={mw} value={sum.ca} parts={parts.CA || {}} line={line}
-              emptyNote={fa.length || ia.length ? 'Comprehensive assessment not marked yet — counts as 0 in your term result until it is.' : null} />
-
-            {/* The term result and how it was worked out */}
-            <div className="mt-3 p-3.5 rounded-2xl flex flex-wrap items-center justify-between gap-3"
-              style={{ background: `${pctColor(sum.result_pct, line)}14`, border: `1px solid ${pctColor(sum.result_pct, line)}44` }}>
-              <div className="min-w-0">
-                <p className="text-[10px] font-extrabold uppercase tracking-wider text-muted">{term} result</p>
-                <p className="text-xs mt-0.5" style={{ color: 'var(--text-secondary)' }}>
-                  {termFormula} = <strong style={{ color: 'var(--text-primary)' }}>{sum.result_pct == null ? '—' : `${sum.result_pct}%`}</strong>
-                </p>
-                <p className="text-[11px] text-muted mt-0.5">Passing line {line}%</p>
-              </div>
-              <div className="flex items-center gap-3">
-                <span className="font-display font-extrabold text-3xl" style={{ color: pctColor(sum.result_pct, line) }}>{sum.result_pct == null ? '—' : `${sum.result_pct}%`}</span>
-                <DecisionBadge decision={sum.decision} />
-              </div>
+            {/* 2 · Headline result */}
+            <div className="p-4 sm:p-5 rounded-2xl flex flex-col items-center text-center gap-2"
+              style={{ background: `${hc}14`, border: `1px solid ${hc}44` }}>
+              <p className="text-xs font-extrabold text-muted">{headLabel}</p>
+              <p className="font-display font-extrabold text-5xl leading-none" style={{ color: hc }}>{headPct == null ? '—' : `${headPct}%`}</p>
+              <DecisionBadge decision={headDecision} />
+              <p className="text-xs text-muted">Passing line {line}%</p>
             </div>
-          </>
-        )}
 
-        {formativeView && hasAny && (
-          <div className="mt-3 p-3.5 rounded-2xl flex flex-wrap items-center justify-between gap-3"
-            style={{ background: `${pctColor(sum.fa_pct, line)}14`, border: `1px solid ${pctColor(sum.fa_pct, line)}44` }}>
-            <div className="min-w-0">
-              <p className="text-[10px] font-extrabold uppercase tracking-wider text-muted">Formative result</p>
-              <p className="text-xs mt-0.5" style={{ color: 'var(--text-secondary)' }}>
-                {whole(sum.fa_avg)} ÷ {mw} = <strong style={{ color: 'var(--text-primary)' }}>{sum.fa_pct == null ? '—' : `${sum.fa_pct}%`}</strong> · Passing line {line}%
+            {/* 3 · Summary of each part (term report only) */}
+            {!formativeView && (
+              <section>
+                <h4 className="text-sm font-extrabold mb-2.5" style={{ color: 'var(--text-primary)' }}>Your marks by part</h4>
+                <div className={`grid grid-cols-1 gap-3 ${ia.length ? 'sm:grid-cols-3' : 'sm:grid-cols-2'}`}>
+                  <PartTile type="FA" value={sum.fa_avg} max={mw} />
+                  {ia.length > 0 && <PartTile type="IA" value={sum.ia_avg} max={mw} />}
+                  <PartTile type="CA" value={sum.ca} max={mw} />
+                </div>
+              </section>
+            )}
+
+            {formativeView && fa.length > 1 && (
+              <p className="text-xs text-muted text-center -mt-2">
+                Average of your {fa.length} formative assessments: <strong style={{ color: 'var(--text-primary)' }}>{whole(sum.fa_avg)} / {mw}</strong>
               </p>
-            </div>
-            <div className="flex items-center gap-3">
-              <span className="font-display font-extrabold text-3xl" style={{ color: pctColor(sum.fa_pct, line) }}>{sum.fa_pct == null ? '—' : `${sum.fa_pct}%`}</span>
-              <DecisionBadge decision={sum.fa_decision} />
-            </div>
-          </div>
+            )}
+
+            {/* 4 · Every assessment, one card each */}
+            {formativeView ? (
+              <TypeSection type="FA" rows={fa} line={line} />
+            ) : (
+              <>
+                <TypeSection type="FA" rows={fa} line={line}
+                  emptyNote={ca.length || ia.length ? 'No formative marks published yet.' : null} />
+                <TypeSection type="IA" rows={ia} line={line} />
+                <TypeSection type="CA" rows={ca} line={line}
+                  emptyNote={fa.length || ia.length ? 'Comprehensive assessment not marked yet.' : null} />
+              </>
+            )}
+          </>
         )}
       </div>
     </article>
@@ -199,9 +247,10 @@ function ModuleCard({ mod, term, view, color }) {
 export default function MyMarks() {
   const [data, setData] = useState(null);
   const [loading, setLoading] = useState(true);
-  const [year, setYear] = useState(null);       // null = the server's default (active) year
+  const [year, setYear] = useState(null);        // null = the server's default (active) year
   const [term, setTerm] = useState(null);
   const [view, setView] = useState('formative'); // 'formative' | 'term'
+  const [moduleId, setModuleId] = useState(null);
 
   useEffect(() => {
     let off = false;
@@ -223,32 +272,35 @@ export default function MyMarks() {
   const activeTerm = term || 'Term 1';
   const formativeView = view === 'formative';
 
-  const stats = useMemo(() => {
-    const withMarks = modules.filter(m => {
-      const rows = m.terms?.[activeTerm]?.assessments || [];
-      return formativeView ? rows.some(r => r.type === 'FA') : rows.length > 0;
-    });
-    const countable = (m) => (m.terms[activeTerm].assessments || []).filter(a => a.marks != null && (!formativeView || a.type === 'FA')).length;
-    const pcts = withMarks.map(m => (formativeView ? m.terms[activeTerm].summary.fa_pct : m.terms[activeTerm].summary.result_pct)).filter(p => p != null);
-    return {
-      modules: withMarks.length,
-      marked: withMarks.reduce((n, m) => n + countable(m), 0),
-      average: pcts.length ? Math.round(pcts.reduce((a, b) => a + b, 0) / pcts.length * 10) / 10 : null,
-    };
-  }, [modules, activeTerm, formativeView]);
+  // Selected module: the student's pick, otherwise the first one.
+  const selectedIndex = Math.max(0, modules.findIndex(m => m.id === moduleId));
+  const selected = modules[selectedIndex];
+  const multiModule = modules.length > 1;
 
-  // Mention "integrated" only if one has been recorded for this term in any module.
-  const anyIA = modules.some(m => (m.terms?.[activeTerm]?.assessments || []).some(r => r.type === 'IA'));
+  // Stats describe the selected module only, so they match what is on screen.
+  const stats = useMemo(() => {
+    const rows = selected?.terms?.[activeTerm]?.assessments || [];
+    const sum = selected?.terms?.[activeTerm]?.summary || {};
+    const scoped = formativeView ? rows.filter(r => r.type === 'FA') : rows;
+    return {
+      total: scoped.length,
+      marked: scoped.filter(r => r.marks != null).length,
+      pct: formativeView ? sum.fa_pct : sum.result_pct,
+    };
+  }, [selected, activeTerm, formativeView]);
+
+  // Mention "integrated" only if one has been recorded for this term in the selected module.
+  const anyIA = (selected?.terms?.[activeTerm]?.assessments || []).some(r => r.type === 'IA');
   const tabs = [
     { key: 'formative', title: 'All Formative Assessments', hint: 'Every formative assessment and the mark you got in each', Icon: ListChecks },
-    { key: 'term', title: `${activeTerm} Report`, hint: anyIA ? 'Formative, integrated and comprehensive combined' : 'Formative and comprehensive combined', Icon: FileBarChart },
+    { key: 'term', title: `${activeTerm} Report`, hint: anyIA ? 'Formative, integrated and comprehensive together' : 'Formative and comprehensive together', Icon: FileBarChart },
   ];
 
   return (
     <div className="space-y-6 ws-root">
       <style>{workspaceStyle}</style>
       <Hero tone={tone} eyebrow="Student workspace" title="My Marks"
-        subtitle={`${data?.academic_year ? `Academic year ${data.academic_year} · ` : ''}your marks in every module, assessment by assessment`}
+        subtitle={`${data?.academic_year ? `Academic year ${data.academic_year} · ` : ''}your marks, assessment by assessment`}
         trail={['Student Portal', 'My Marks']}
         actions={data?.years?.length > 1 && (
           <select value={data.academic_year || ''} onChange={e => setYear(e.target.value)}
@@ -257,66 +309,68 @@ export default function MyMarks() {
             {data.years.map(y => <option key={y} value={y} style={{ color: '#111' }}>{y}</option>)}
           </select>
         )}>
-        <div className="grid grid-cols-2 md:grid-cols-3 gap-3 mt-5">
-          <StatTile icon={BookOpen} label={`Modules with marks · ${activeTerm}`} value={loading ? '…' : stats.modules} />
-          <StatTile icon={ClipboardCheck} label={formativeView ? 'Formative assessments marked' : 'Assessments marked'} value={loading ? '…' : stats.marked} />
-          <StatTile icon={TrendingUp} label={formativeView ? 'Average formative %' : 'Average term result'} value={loading ? '…' : stats.average == null ? '—' : `${stats.average}%`} />
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 mt-5">
+          <StatTile icon={BookOpen} label={multiModule ? 'Module' : `Module · ${activeTerm}`} value={loading ? '…' : (selected?.code || selected?.name || '—')} />
+          <StatTile icon={ClipboardCheck} label={formativeView ? 'Formative assessments marked' : 'Assessments marked'} value={loading ? '…' : `${stats.marked} / ${stats.total}`} />
+          <StatTile icon={TrendingUp} label={formativeView ? 'Formative %' : `${activeTerm} result`} value={loading ? '…' : stats.pct == null ? '—' : `${stats.pct}%`} />
         </div>
       </Hero>
-
-      {/* Term switch */}
-      {data?.terms && (
-        <div role="tablist" aria-label="Term" className="inline-flex p-1 rounded-2xl gap-1" style={{ background: 'var(--card-bg)', border: '1px solid var(--card-border)' }}>
-          {data.terms.map(t => {
-            const on = activeTerm === t;
-            return (
-              <button key={t} type="button" role="tab" aria-selected={on} onClick={() => setTerm(t)}
-                className="px-4 py-2 rounded-xl text-sm font-bold transition-all"
-                style={on ? { background: '#ea580c', color: '#fff' } : { background: 'transparent', color: 'var(--text-secondary)' }}>
-                {t}
-              </button>
-            );
-          })}
-        </div>
-      )}
-
-      {/* Two views: all formative assessments / the term report */}
-      <div role="tablist" aria-label="Report type" className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-        {tabs.map(({ key, title, hint, Icon }) => {
-          const on = view === key;
-          return (
-            <button key={key} type="button" role="tab" aria-selected={on} onClick={() => setView(key)}
-              className="flex items-center gap-3 px-4 py-3 rounded-2xl text-left transition-all active:scale-[0.99]"
-              style={on
-                ? { background: 'rgba(234,88,12,0.1)', border: '2px solid #ea580c' }
-                : { background: 'var(--card-bg)', border: '2px solid var(--card-border)' }}>
-              <span className="w-10 h-10 rounded-xl flex items-center justify-center flex-shrink-0"
-                style={on ? { background: '#ea580c', color: '#fff' } : { background: 'var(--card-border)', color: 'var(--text-secondary)' }}>
-                <Icon className="w-5 h-5" />
-              </span>
-              <span className="min-w-0">
-                <span className="block font-extrabold text-sm" style={{ color: on ? '#ea580c' : 'var(--text-primary)' }}>{title}</span>
-                <span className="block text-xs text-muted">{hint}</span>
-              </span>
-            </button>
-          );
-        })}
-      </div>
 
       {loading ? <Loader /> : modules.length === 0 ? (
         <EmptyPanel icon={BookOpen} tone={tone} title="No modules yet" text="Your modules and marks will appear here once your class has been set up." />
       ) : (
         <>
-          <div className="space-y-4">
-            {modules.map((m, i) => <ModuleCard key={m.id} mod={m} term={activeTerm} view={view} color={MODULE_COLORS[i % MODULE_COLORS.length]} />)}
+          {/* Step 1 · module (only if the class has more than one) */}
+          {multiModule && (
+            <ModulePicker modules={modules} selectedId={selected.id} onSelect={setModuleId} term={activeTerm} view={view} />
+          )}
+
+          {/* Step 2 · term */}
+          {data?.terms && (
+            <div role="tablist" aria-label="Term" className="flex flex-wrap p-1 rounded-2xl gap-1 w-fit max-w-full"
+              style={{ background: 'var(--card-bg)', border: '1px solid var(--card-border)' }}>
+              {data.terms.map(t => {
+                const on = activeTerm === t;
+                return (
+                  <button key={t} type="button" role="tab" aria-selected={on} onClick={() => setTerm(t)}
+                    className="px-4 py-2 rounded-xl text-sm font-bold transition-all"
+                    style={on ? { background: '#ea580c', color: '#fff' } : { background: 'transparent', color: 'var(--text-secondary)' }}>
+                    {t}
+                  </button>
+                );
+              })}
+            </div>
+          )}
+
+          {/* Step 3 · what to see */}
+          <div role="tablist" aria-label="Report type" className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            {tabs.map(({ key, title, hint, Icon }) => {
+              const on = view === key;
+              return (
+                <button key={key} type="button" role="tab" aria-selected={on} onClick={() => setView(key)}
+                  className="flex items-center gap-3 px-4 py-3 rounded-2xl text-left transition-all active:scale-[0.99]"
+                  style={on
+                    ? { background: 'rgba(234,88,12,0.1)', border: '2px solid #ea580c' }
+                    : { background: 'var(--card-bg)', border: '2px solid var(--card-border)' }}>
+                  <span className="w-10 h-10 rounded-xl flex items-center justify-center flex-shrink-0"
+                    style={on ? { background: '#ea580c', color: '#fff' } : { background: 'var(--card-border)', color: 'var(--text-secondary)' }}>
+                    <Icon className="w-5 h-5" />
+                  </span>
+                  <span className="min-w-0">
+                    <span className="block font-extrabold text-sm" style={{ color: on ? '#ea580c' : 'var(--text-primary)' }}>{title}</span>
+                    <span className="block text-xs text-muted">{hint}</span>
+                  </span>
+                </button>
+              );
+            })}
           </div>
+
+          {/* The selected module only */}
+          <ModuleCard key={selected.id} mod={selected} term={activeTerm} view={view} color={MODULE_COLORS[selectedIndex % MODULE_COLORS.length]} />
+
           <p className="flex items-start gap-2 text-xs text-muted">
             <Info className="w-4 h-4 flex-shrink-0 mt-px" />
-            <span>
-              Only marks your teacher has approved are shown, as whole numbers. The formative average combines all formative assessments:
-              (sum of your marks × module weight) ÷ (sum of their maximums).{' '}
-              {formativeView ? 'Your formative result is that average divided by the module weight.' : 'Your term result combines your formative average and your comprehensive mark' + (anyIA ? ', together with your integrated mark,' : '') + ' over the module weight.'}
-            </span>
+            <span>Only marks your teacher has approved are shown.</span>
           </p>
         </>
       )}
