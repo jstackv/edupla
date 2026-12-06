@@ -107,7 +107,7 @@ function MarksChart({ rows, line, activeId, onActive }) {
         {pts.map(p => <line key={p.r.id} x1={p.x} x2={p.x} y1={T - 6} y2={H - B} stroke="rgba(255,255,255,0.07)" strokeDasharray="3 5" />)}
 
         <line x1={L} x2={W - R} y1={passY} y2={passY} stroke={ACCENT_SOFT} strokeOpacity="0.6" strokeDasharray="6 6" />
-        <text x={W - R} y={passY - 7} textAnchor="end" fontSize="12" fill={ACCENT_SOFT}>Pass {line}%</text>
+        <text x={L + 6} y={passY - 7} textAnchor="start" fontSize="12" fill={ACCENT_SOFT}>Pass {line}%</text>
 
         {area && <path d={area} fill="url(#mm-area)" />}
         {n > 1 && <path d={d} fill="none" stroke="url(#mm-line)" strokeWidth="3.5" strokeLinecap="round" />}
@@ -174,7 +174,7 @@ function AssessmentItem({ row, line, selected, onSelect, showType }) {
   );
 }
 
-/* ── Full term report (modal with tables) ────────────────────────────── */
+/* ── Full term report (modal): Formative + Comprehensive + Term result ── */
 function ReportModal({ modules, term, year, onClose }) {
   useEffect(() => {
     const onKey = (e) => { if (e.key === 'Escape') onClose(); };
@@ -184,20 +184,29 @@ function ReportModal({ modules, term, year, onClose }) {
     return () => { document.removeEventListener('keydown', onKey); document.body.style.overflow = prev; };
   }, [onClose]);
 
-  const th = 'px-3 py-2.5 text-[11px] font-extrabold whitespace-nowrap';
-  const td = 'px-3 py-2.5 text-sm';
+  const th = 'px-4 py-3 text-xs font-extrabold whitespace-nowrap';
+  const td = 'px-4 py-3.5 text-sm';
+
+  // Marks over the total of the assessments of that type (e.g. 90 / 120)
+  const totalsOf = (parts, type, list) => {
+    const p = parts?.[type];
+    if (p && p.max != null) return { got: p.got, max: p.max };
+    const marked = list.filter(r => r.marks != null);
+    if (!marked.length) return null;
+    return { got: marked.reduce((n, r) => n + Number(r.marks), 0), max: marked.reduce((n, r) => n + Number(r.max_marks), 0) };
+  };
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-6"
       style={{ background: 'rgba(0,0,0,0.72)', backdropFilter: 'blur(4px)' }}
       onMouseDown={(e) => { if (e.target === e.currentTarget) onClose(); }}>
       <div role="dialog" aria-modal="true" aria-label={`${term} report`}
-        className="w-full max-w-4xl max-h-[92vh] flex flex-col rounded-3xl overflow-hidden"
+        className="w-full max-w-3xl max-h-[92vh] flex flex-col rounded-3xl overflow-hidden"
         style={{ background: '#121213', border: `1px solid ${LINE}`, boxShadow: '0 40px 80px -20px #000', color: INK }}>
         <div className="flex items-center justify-between gap-3 px-5 py-4" style={{ borderBottom: `1px solid ${LINE}` }}>
           <div className="min-w-0">
             <h2 className="font-display font-extrabold text-xl">{term} Report</h2>
-            <p className="text-xs mt-0.5" style={{ color: MUTED }}>{year ? `Academic year ${year} · ` : ''}All assessments for the term</p>
+            <p className="text-xs mt-0.5" style={{ color: MUTED }}>{year ? `Academic year ${year}` : 'Your term result per module'}</p>
           </div>
           <button type="button" onClick={onClose} aria-label="Close"
             className="w-9 h-9 rounded-full flex items-center justify-center flex-shrink-0"
@@ -206,79 +215,67 @@ function ReportModal({ modules, term, year, onClose }) {
           </button>
         </div>
 
-        <div className="overflow-y-auto p-4 sm:p-5 space-y-6">
+        <div className="overflow-y-auto p-4 sm:p-5 space-y-7">
           {modules.map(m => {
             const t = m.terms?.[term] || { assessments: [], summary: {} };
             const s = t.summary || {};
-            const rows = sortRows(t.assessments || []);
+            const all = t.assessments || [];
+            const fa = all.filter(r => r.type === 'FA');
+            const ca = all.filter(r => r.type === 'CA');
             const mw = m.total_marks, line = m.passing_line;
-            const hasIA = rows.some(r => r.type === 'IA');
-            const parts = [
-              { key: 'FA', label: 'Formative average', v: s.fa_avg, show: rows.some(r => r.type === 'FA') },
-              { key: 'IA', label: 'Integrated mark', v: s.ia_avg, show: hasIA },
-              { key: 'CA', label: 'Comprehensive mark', v: s.ca, show: rows.some(r => r.type === 'CA') },
-            ].filter(p => p.show);
+
+            const lines = [
+              { key: 'FA', label: 'Formative assessment', list: fa, value: s.fa_avg,
+                note: fa.length > 1 ? `Average of ${fa.length} assessments` : null },
+              { key: 'CA', label: 'Comprehensive assessment', list: ca, value: s.ca, note: null },
+            ].map(l => ({ ...l, tot: totalsOf(s.parts, l.key, l.list), pct: l.list.length ? partPct(l.value, mw) : null, has: l.list.length > 0 }));
 
             return (
               <section key={m.id}>
-                <div className="flex flex-wrap items-center justify-between gap-2 mb-2.5">
-                  <div className="min-w-0">
-                    <h3 className="font-extrabold text-base break-words">{m.name}</h3>
-                    <p className="text-xs" style={{ color: MUTED }}>{[m.code, m.teacher_name].filter(Boolean).join(' · ')}</p>
-                  </div>
-                  <div className="flex items-center gap-2">
-                    <span className="font-display font-extrabold text-xl" style={{ color: statusColor(s.result_pct, line) }}>{s.result_pct == null ? '—' : `${s.result_pct}%`}</span>
-                    <DecisionBadge decision={s.decision} />
-                  </div>
+                <div className="mb-3 min-w-0">
+                  <h3 className="font-extrabold text-base break-words">{m.name}</h3>
+                  <p className="text-xs" style={{ color: MUTED }}>{[m.code, m.teacher_name].filter(Boolean).join(' · ')}</p>
                 </div>
 
-                {rows.length === 0 ? (
+                {all.length === 0 ? (
                   <p className="text-sm px-4 py-5 rounded-2xl text-center" style={{ border: `1px dashed ${LINE}`, color: MUTED }}>No marks published for {term} yet.</p>
                 ) : (
                   <div className="overflow-x-auto rounded-2xl" style={{ border: `1px solid ${LINE}` }}>
-                    <table className="w-full text-left border-collapse min-w-[520px]">
+                    <table className="w-full text-left border-collapse min-w-[500px]">
                       <thead>
-                        <tr style={{ background: 'rgba(255,255,255,0.04)', color: MUTED }}>
+                        <tr style={{ background: 'rgba(255,255,255,0.05)', color: MUTED }}>
                           <th className={th}>Assessment</th>
-                          <th className={th}>Type</th>
-                          <th className={`${th} text-right`}>Mark</th>
-                          <th className={`${th} text-right`}>Out of</th>
+                          <th className={`${th} text-right`}>Marks / total</th>
+                          <th className={`${th} text-right`}>Marks / module weight</th>
                           <th className={`${th} text-right`}>%</th>
                         </tr>
                       </thead>
                       <tbody>
-                        {rows.map(r => {
-                          const meta = TYPE_META[r.type] || TYPE_META.FA;
-                          return (
-                            <tr key={r.id} style={{ borderTop: `1px solid ${LINE}` }}>
-                              <td className={td}>
-                                <span className="font-bold break-words">{r.title}</span>
-                                {r.remarks && <span className="block text-[11px] italic" style={{ color: MUTED }}>“{r.remarks}”</span>}
-                              </td>
-                              <td className={td}>
-                                <span className="inline-flex items-center gap-1.5 text-xs font-bold" style={{ color: meta.color }}>
-                                  <span className="w-2 h-2 rounded-full" style={{ background: meta.color }} />{meta.label}
-                                </span>
-                              </td>
-                              <td className={`${td} text-right font-extrabold`}>{whole(r.marks)}</td>
-                              <td className={`${td} text-right`} style={{ color: MUTED }}>{r.max_marks}</td>
-                              <td className={`${td} text-right font-extrabold`} style={{ color: statusColor(r.pct, line) }}>{r.pct == null ? '—' : `${r.pct}%`}</td>
-                            </tr>
-                          );
-                        })}
-                        {parts.map(p => (
-                          <tr key={p.key} style={{ borderTop: `1px solid ${LINE}`, background: 'rgba(234,88,12,0.07)' }}>
-                            <td className={`${td} font-extrabold`} colSpan={2}>{p.label}</td>
-                            <td className={`${td} text-right font-extrabold`}>{whole(p.v)}</td>
-                            <td className={`${td} text-right`} style={{ color: MUTED }}>{mw}</td>
-                            <td className={`${td} text-right font-extrabold`} style={{ color: statusColor(partPct(p.v, mw), line) }}>
-                              {partPct(p.v, mw) == null ? '—' : `${partPct(p.v, mw)}%`}
+                        {lines.map(l => (
+                          <tr key={l.key} style={{ borderTop: `1px solid ${LINE}` }}>
+                            <td className={td}>
+                              <span className="inline-flex items-center gap-2 font-bold">
+                                <span className="w-2.5 h-2.5 rounded-full flex-shrink-0" style={{ background: TYPE_META[l.key].color }} />
+                                {l.label}
+                              </span>
+                              {(l.note || !l.has) && <span className="block text-[11px] mt-0.5 pl-[1.15rem]" style={{ color: MUTED }}>{l.has ? l.note : 'Not marked yet'}</span>}
                             </td>
+                            <td className={`${td} text-right font-bold whitespace-nowrap`}>{l.has && l.tot ? `${whole(l.tot.got)} / ${l.tot.max}` : '—'}</td>
+                            <td className={`${td} text-right font-bold whitespace-nowrap`}>{l.has && l.value != null ? `${whole(l.value)} / ${mw}` : '—'}</td>
+                            <td className={`${td} text-right font-extrabold`} style={{ color: statusColor(l.pct, line) }}>{l.pct == null ? '—' : `${l.pct}%`}</td>
                           </tr>
                         ))}
                         <tr style={{ borderTop: `2px solid ${ACCENT}`, background: 'rgba(234,88,12,0.14)' }}>
-                          <td className={`${td} font-extrabold`} colSpan={4}>{term} result <span className="font-normal text-xs" style={{ color: MUTED }}>· passing line {line}%</span></td>
-                          <td className={`${td} text-right font-extrabold`} style={{ color: statusColor(s.result_pct, line) }}>{s.result_pct == null ? '—' : `${s.result_pct}%`}</td>
+                          <td className={td} colSpan={3}>
+                            <span className="inline-flex flex-wrap items-center gap-x-3 gap-y-1.5">
+                              <span className="font-extrabold">Term result (%)</span>
+                              <DecisionBadge decision={s.decision} />
+                              <span className="text-xs" style={{ color: MUTED }}>Passing line {line}%</span>
+                            </span>
+                          </td>
+                          <td className={`${td} text-right font-display font-extrabold text-lg`} style={{ color: statusColor(s.result_pct, line) }}>
+                            {s.result_pct == null ? '—' : `${s.result_pct}%`}
+                          </td>
                         </tr>
                       </tbody>
                     </table>
@@ -293,7 +290,7 @@ function ReportModal({ modules, term, year, onClose }) {
           <p className="flex items-center gap-2 text-xs" style={{ color: MUTED }}>
             <Info className="w-4 h-4 flex-shrink-0" /> Only marks your teacher has approved are shown.
           </p>
-          <button type="button" onClick={onClose} className="px-5 py-2 rounded-full text-sm font-extrabold text-white" style={{ background: ACCENT }}>Close</button>
+          <button type="button" onClick={onClose} className="px-5 h-10 rounded-full text-sm font-extrabold text-white" style={{ background: ACCENT }}>Close</button>
         </div>
       </div>
     </div>
@@ -477,11 +474,14 @@ export default function MyMarks() {
                   ))}
                 </dl>
 
-                <button type="button" onClick={() => setShowReport(true)}
-                  className="mt-auto pt-0 w-full py-3 rounded-full font-extrabold text-sm text-white transition-transform active:scale-[0.98] inline-flex items-center justify-center gap-2"
-                  style={{ background: ACCENT, boxShadow: '0 14px 28px -14px #ea580c', marginTop: '1rem' }}>
-                  <FileText className="w-4 h-4" /> View full report
-                </button>
+                <div className="mt-auto pt-5">
+                  <button type="button" onClick={() => setShowReport(true)}
+                    className="w-full h-12 px-5 rounded-full font-extrabold text-sm leading-none text-white inline-flex items-center justify-center gap-2 transition-transform active:scale-[0.98] focus:outline-none focus-visible:ring-2 focus-visible:ring-orange-300"
+                    style={{ background: ACCENT_GRAD, boxShadow: '0 14px 28px -14px #ea580c' }}>
+                    <FileText className="w-4 h-4 flex-shrink-0" />
+                    <span>View full report</span>
+                  </button>
+                </div>
               </section>
 
               <section className="rounded-3xl p-4 sm:p-5 min-w-0" style={cardStyle}>
