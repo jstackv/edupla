@@ -21,25 +21,57 @@ import {
 const ACCENT = '#ea580c';          // dark orange
 const ACCENT_SOFT = '#fb923c';
 const ACCENT_GRAD = 'linear-gradient(135deg, #ea580c, #c2410c)';
-const INK = '#f4f4f5';
-const MUTED = '#8e8e96';
-const LINE = 'rgba(255,255,255,0.07)';
+
+/* Colours follow the app's light / dark switch: they are CSS variables defined
+   below (light by default, dark under `.dark`), not fixed dark values. */
+const INK = 'var(--mm-ink)';
+const MUTED = 'var(--mm-muted)';
+const LINE = 'var(--mm-line)';
+
+const THEME_CSS = `
+.mm-root {
+  --mm-ink: #18181b;  --mm-muted: #667085;  --mm-line: rgba(15,23,42,0.10);
+  --mm-page: #f3f4f6; --mm-card-a: #ffffff; --mm-card-b: #fafafa;
+  --mm-soft: rgba(15,23,42,0.035); --mm-soft2: rgba(15,23,42,0.07);
+  --mm-track: #e5e7eb; --mm-pop: #ffffff; --mm-modal: #ffffff; --mm-dot: #ffffff;
+  --mm-grid: rgba(15,23,42,0.08); --mm-grid2: rgba(15,23,42,0.12);
+  --mm-nav: #52525b; --mm-accent-text: #c2410c;
+  --mm-ok: #059669; --mm-warn: #b45309; --mm-bad: #dc2626;
+  --mm-fa: #2563eb; --mm-ia: #7c3aed; --mm-ca: #ea580c;
+  --mm-card-shadow: 0 18px 36px -26px rgba(15,23,42,0.28);
+  --mm-pop-shadow: 0 12px 28px -10px rgba(15,23,42,0.28);
+  --mm-modal-shadow: 0 40px 80px -24px rgba(15,23,42,0.45);
+}
+.dark .mm-root {
+  --mm-ink: #f4f4f5;  --mm-muted: #8e8e96;  --mm-line: rgba(255,255,255,0.07);
+  --mm-page: #0c0c0d; --mm-card-a: #1c1c1e; --mm-card-b: #141415;
+  --mm-soft: rgba(255,255,255,0.03); --mm-soft2: rgba(255,255,255,0.07);
+  --mm-track: #09090a; --mm-pop: #26262a; --mm-modal: #121213; --mm-dot: #1c1c1e;
+  --mm-grid: rgba(255,255,255,0.05); --mm-grid2: rgba(255,255,255,0.07);
+  --mm-nav: #c9c9cf; --mm-accent-text: #fb923c;
+  --mm-ok: #34d399; --mm-warn: #fbbf24; --mm-bad: #f87171;
+  --mm-fa: #60a5fa; --mm-ia: #a78bfa; --mm-ca: #fb923c;
+  --mm-card-shadow: inset 0 1px 0 rgba(255,255,255,0.04), 0 24px 40px -28px #000;
+  --mm-pop-shadow: 0 12px 28px -8px #000;
+  --mm-modal-shadow: 0 40px 80px -20px #000;
+}
+`;
 
 const cardStyle = {
-  background: 'linear-gradient(145deg, #1c1c1e, #141415)',
+  background: 'linear-gradient(145deg, var(--mm-card-a), var(--mm-card-b))',
   border: `1px solid ${LINE}`,
-  boxShadow: 'inset 0 1px 0 rgba(255,255,255,0.04), 0 24px 40px -28px #000',
+  boxShadow: 'var(--mm-card-shadow)',
 };
 
 const TYPE_META = {
-  FA: { label: 'Formative',     color: '#60a5fa', Icon: ClipboardList },
-  IA: { label: 'Integrated',    color: '#a78bfa', Icon: Layers },
-  CA: { label: 'Comprehensive', color: '#fb923c', Icon: Trophy },
+  FA: { label: 'Formative',     color: 'var(--mm-fa)', Icon: ClipboardList },
+  IA: { label: 'Integrated',    color: 'var(--mm-ia)', Icon: Layers },
+  CA: { label: 'Comprehensive', color: 'var(--mm-ca)', Icon: Trophy },
 };
 const TYPE_ORDER = { FA: 0, IA: 1, CA: 2 };
 
 const whole = (v) => (v == null ? '—' : String(Math.round(Math.round(Number(v) * 1e6) / 1e6)));
-const statusColor = (p, line) => (p == null ? MUTED : p >= line ? '#34d399' : p >= line - 10 ? '#fbbf24' : '#f87171');
+const statusColor = (p, line) => (p == null ? MUTED : p >= line ? 'var(--mm-ok)' : p >= line - 10 ? 'var(--mm-warn)' : 'var(--mm-bad)');
 const short = (s, n = 12) => (s && s.length > n ? `${s.slice(0, n - 1)}…` : s || '');
 const sortRows = (rows) => [...rows].sort((a, b) => (TYPE_ORDER[a.type] ?? 9) - (TYPE_ORDER[b.type] ?? 9));
 const partPct = (v, mw) => (v == null || !mw ? null : Math.round((Number(v) / mw) * 1000) / 10);
@@ -49,7 +81,7 @@ function DecisionBadge({ decision }) {
   const ok = decision === 'C';
   return (
     <span className="inline-flex items-center gap-1 text-[11px] font-extrabold px-2.5 py-1 rounded-full whitespace-nowrap"
-      style={ok ? { background: 'rgba(52,211,153,0.14)', color: '#34d399' } : { background: 'rgba(248,113,113,0.14)', color: '#f87171' }}>
+      style={ok ? { background: 'rgba(16,185,129,0.14)', color: 'var(--mm-ok)' } : { background: 'rgba(239,68,68,0.14)', color: 'var(--mm-bad)' }}>
       {ok ? <CheckCircle2 className="w-3.5 h-3.5" /> : <AlertCircle className="w-3.5 h-3.5" />}
       {ok ? 'Competent' : 'Not yet competent'}
     </span>
@@ -99,15 +131,15 @@ function MarksChart({ rows, line, activeId, onActive }) {
           const y = T + (1 - v / 100) * (H - T - B);
           return (
             <g key={v}>
-              <line x1={L} x2={W - R} y1={y} y2={y} stroke="rgba(255,255,255,0.05)" />
-              <text x={L - 8} y={y + 4} textAnchor="end" fontSize="12" fill={MUTED}>{v}%</text>
+              <line x1={L} x2={W - R} y1={y} y2={y} style={{ stroke: 'var(--mm-grid)' }} />
+              <text x={L - 8} y={y + 4} textAnchor="end" fontSize="12" style={{ fill: 'var(--mm-muted)' }}>{v}%</text>
             </g>
           );
         })}
-        {pts.map(p => <line key={p.r.id} x1={p.x} x2={p.x} y1={T - 6} y2={H - B} stroke="rgba(255,255,255,0.07)" strokeDasharray="3 5" />)}
+        {pts.map(p => <line key={p.r.id} x1={p.x} x2={p.x} y1={T - 6} y2={H - B} style={{ stroke: 'var(--mm-grid2)' }} strokeDasharray="3 5" />)}
 
         <line x1={L} x2={W - R} y1={passY} y2={passY} stroke={ACCENT_SOFT} strokeOpacity="0.6" strokeDasharray="6 6" />
-        <text x={L + 6} y={passY - 7} textAnchor="start" fontSize="12" fill={ACCENT_SOFT}>Pass {line}%</text>
+        <text x={L + 6} y={passY - 7} textAnchor="start" fontSize="12" style={{ fill: 'var(--mm-accent-text)' }}>Pass {line}%</text>
 
         {area && <path d={area} fill="url(#mm-area)" />}
         {n > 1 && <path d={d} fill="none" stroke="url(#mm-line)" strokeWidth="3.5" strokeLinecap="round" />}
@@ -115,11 +147,11 @@ function MarksChart({ rows, line, activeId, onActive }) {
         {active && <line x1={active.x} x2={active.x} y1={active.y} y2={H - B} stroke={ACCENT_SOFT} strokeDasharray="4 4" />}
         {pts.map(p => {
           const on = active && p.r.id === active.r.id;
-          return <circle key={p.r.id} cx={p.x} cy={p.y} r={on ? 7 : 4.5} fill={on ? '#fff' : '#1c1c1e'} stroke={ACCENT} strokeWidth={on ? 4 : 2.5} />;
+          return <circle key={p.r.id} cx={p.x} cy={p.y} r={on ? 7 : 4.5} style={{ fill: on ? '#fff' : 'var(--mm-dot)' }} stroke={ACCENT} strokeWidth={on ? 4 : 2.5} />;
         })}
 
         {pts.map((p, i) => i % every === 0 && (
-          <text key={p.r.id} x={p.x} y={H - 14} textAnchor="middle" fontSize="12" fill={MUTED}>{short(p.r.title)}</text>
+          <text key={p.r.id} x={p.x} y={H - 14} textAnchor="middle" fontSize="12" style={{ fill: 'var(--mm-muted)' }}>{short(p.r.title)}</text>
         ))}
 
         {pts.map(p => (
@@ -134,7 +166,7 @@ function MarksChart({ rows, line, activeId, onActive }) {
             left: `${Math.min(80, Math.max(20, (active.x / W) * 100))}%`,
             top: `${(active.y / H) * 100}%`,
             transform: 'translate(-50%, -125%)',
-            background: '#26262a', border: `1px solid ${LINE}`, boxShadow: '0 12px 28px -8px #000',
+            background: 'var(--mm-pop)', border: `1px solid ${LINE}`, boxShadow: 'var(--mm-pop-shadow)',
           }}>
           <p className="text-[10px] max-w-[10rem] truncate" style={{ color: MUTED }}>{active.r.title}</p>
           <p className="text-sm font-extrabold whitespace-nowrap" style={{ color: INK }}>{whole(active.r.marks)} / {active.r.max_marks} · {active.r.pct}%</p>
@@ -153,9 +185,9 @@ function AssessmentItem({ row, line, selected, onSelect, showType }) {
     <li>
       <button type="button" onClick={() => onSelect(row.id)} aria-pressed={selected}
         className="w-full flex items-center gap-3 p-3 rounded-2xl text-left transition-colors"
-        style={{ background: selected ? 'rgba(234,88,12,0.12)' : 'rgba(255,255,255,0.03)', border: `1px solid ${selected ? 'rgba(234,88,12,0.5)' : LINE}` }}>
+        style={{ background: selected ? 'rgba(234,88,12,0.12)' : 'var(--mm-soft)', border: `1px solid ${selected ? 'rgba(234,88,12,0.5)' : LINE}` }}>
         <span className="w-11 h-11 rounded-full flex items-center justify-center flex-shrink-0"
-          style={{ background: 'rgba(255,255,255,0.04)', border: `1px solid ${LINE}`, color: meta.color }}>
+          style={{ background: 'var(--mm-soft)', border: `1px solid ${LINE}`, color: meta.color }}>
           <meta.Icon className="w-5 h-5" />
         </span>
         <span className="min-w-0 flex-1">
@@ -202,7 +234,7 @@ function ReportModal({ modules, term, year, onClose }) {
       onMouseDown={(e) => { if (e.target === e.currentTarget) onClose(); }}>
       <div role="dialog" aria-modal="true" aria-label={`${term} report`}
         className="w-full max-w-3xl max-h-[92vh] flex flex-col rounded-3xl overflow-hidden"
-        style={{ background: '#121213', border: `1px solid ${LINE}`, boxShadow: '0 40px 80px -20px #000', color: INK }}>
+        style={{ background: 'var(--mm-modal)', border: `1px solid ${LINE}`, boxShadow: 'var(--mm-modal-shadow)', color: INK }}>
         <div className="flex items-center justify-between gap-3 px-5 py-4" style={{ borderBottom: `1px solid ${LINE}` }}>
           <div className="min-w-0">
             <h2 className="font-display font-extrabold text-xl">{term} Report</h2>
@@ -210,7 +242,7 @@ function ReportModal({ modules, term, year, onClose }) {
           </div>
           <button type="button" onClick={onClose} aria-label="Close"
             className="w-9 h-9 rounded-full flex items-center justify-center flex-shrink-0"
-            style={{ background: 'rgba(255,255,255,0.07)', border: `1px solid ${LINE}` }}>
+            style={{ background: 'var(--mm-soft2)', border: `1px solid ${LINE}` }}>
             <X className="w-4 h-4" />
           </button>
         </div>
@@ -243,7 +275,7 @@ function ReportModal({ modules, term, year, onClose }) {
                   <div className="overflow-x-auto rounded-2xl" style={{ border: `1px solid ${LINE}` }}>
                     <table className="w-full text-left border-collapse min-w-[500px]">
                       <thead>
-                        <tr style={{ background: 'rgba(255,255,255,0.05)', color: MUTED }}>
+                        <tr style={{ background: 'var(--mm-soft2)', color: MUTED }}>
                           <th className={th}>Assessment</th>
                           <th className={`${th} text-right`}>Marks / total</th>
                           <th className={`${th} text-right`}>Marks / module weight</th>
@@ -360,10 +392,11 @@ export default function MyMarks() {
   ];
 
   return (
-    <div className="rounded-[2rem] p-3 sm:p-5" style={{ background: '#0c0c0d', color: INK }}>
+    <div className="mm-root rounded-[2rem] p-3 sm:p-5" style={{ background: 'var(--mm-page)', color: INK }}>
+      <style>{THEME_CSS}</style>
       {loading ? (
         <div className="flex items-center justify-center py-32">
-          <span className="w-9 h-9 rounded-full border-4 animate-spin" style={{ borderColor: 'rgba(255,255,255,0.1)', borderTopColor: ACCENT }} />
+          <span className="w-9 h-9 rounded-full border-4 animate-spin" style={{ borderColor: 'var(--mm-line)', borderTopColor: ACCENT }} />
         </div>
       ) : modules.length === 0 ? (
         <div className="py-24 text-center">
@@ -390,11 +423,11 @@ export default function MyMarks() {
                   return (
                     <button key={m.id} type="button" role="tab" aria-selected={on} onClick={() => { setModuleId(m.id); setActiveId(null); }}
                       className="flex items-center gap-3 px-3.5 py-3 rounded-2xl text-left transition-colors"
-                      style={on ? { background: ACCENT, color: '#fff', boxShadow: '0 12px 24px -12px #ea580c' } : { background: 'transparent', color: '#c9c9cf' }}>
+                      style={on ? { background: ACCENT, color: '#fff', boxShadow: '0 12px 24px -12px #ea580c' } : { background: 'transparent', color: 'var(--mm-nav)' }}>
                       <BookOpen className="w-5 h-5 flex-shrink-0" />
                       <span className="flex-1 min-w-0 font-bold text-sm leading-tight break-words">{m.name}</span>
                       <span className="text-[11px] font-extrabold px-2 py-0.5 rounded-full flex-shrink-0"
-                        style={on ? { background: 'rgba(255,255,255,0.22)' } : { background: 'rgba(255,255,255,0.07)', color: statusColor(p, m.passing_line) }}>
+                        style={on ? { background: 'rgba(255,255,255,0.22)' } : { background: 'var(--mm-soft2)', color: statusColor(p, m.passing_line) }}>
                         {p == null ? '—' : `${p}%`}
                       </span>
                     </button>
@@ -404,7 +437,7 @@ export default function MyMarks() {
               {data?.years?.length > 1 && (
                 <select value={data.academic_year || ''} onChange={e => setYear(e.target.value)} aria-label="Academic year"
                   className="rounded-xl px-3 py-2.5 text-sm font-bold outline-none cursor-pointer"
-                  style={{ background: 'rgba(255,255,255,0.05)', border: `1px solid ${LINE}`, color: INK }}>
+                  style={{ background: 'var(--mm-soft)', border: `1px solid ${LINE}`, color: INK }}>
                   {data.years.map(y => <option key={y} value={y} style={{ color: '#111' }}>{y}</option>)}
                 </select>
               )}
@@ -423,11 +456,11 @@ export default function MyMarks() {
               <div className="flex items-center gap-2">
                 <button type="button" aria-label="Previous term" disabled={termIdx <= 0} onClick={() => { setTerm(terms[termIdx - 1]); setActiveId(null); }}
                   className="w-9 h-9 rounded-full flex items-center justify-center disabled:opacity-30"
-                  style={{ background: 'rgba(255,255,255,0.06)', border: `1px solid ${LINE}` }}><ChevronLeft className="w-4 h-4" /></button>
+                  style={{ background: 'var(--mm-soft2)', border: `1px solid ${LINE}` }}><ChevronLeft className="w-4 h-4" /></button>
                 <span className="text-sm font-extrabold min-w-[4.5rem] text-center">{activeTerm}</span>
                 <button type="button" aria-label="Next term" disabled={termIdx < 0 || termIdx >= terms.length - 1} onClick={() => { setTerm(terms[termIdx + 1]); setActiveId(null); }}
                   className="w-9 h-9 rounded-full flex items-center justify-center disabled:opacity-30"
-                  style={{ background: 'rgba(255,255,255,0.06)', border: `1px solid ${LINE}` }}><ChevronRight className="w-4 h-4" /></button>
+                  style={{ background: 'var(--mm-soft2)', border: `1px solid ${LINE}` }}><ChevronRight className="w-4 h-4" /></button>
               </div>
             </header>
 
@@ -437,7 +470,7 @@ export default function MyMarks() {
                 return (
                   <button key={key} type="button" role="tab" aria-selected={on} onClick={() => { setView(key); setActiveId(null); }}
                     className="inline-flex items-center gap-2 px-4 py-2.5 rounded-2xl text-sm font-bold transition-colors"
-                    style={on ? { background: ACCENT, color: '#fff', boxShadow: '0 12px 24px -12px #ea580c' } : { background: 'rgba(255,255,255,0.05)', color: '#c9c9cf', border: `1px solid ${LINE}` }}>
+                    style={on ? { background: ACCENT, color: '#fff', boxShadow: '0 12px 24px -12px #ea580c' } : { background: 'var(--mm-soft)', color: 'var(--mm-nav)', border: `1px solid ${LINE}` }}>
                     <Icon className="w-4 h-4" /> {title}
                   </button>
                 );
@@ -456,9 +489,9 @@ export default function MyMarks() {
                 </div>
 
                 <div className="mt-4">
-                  <div className="relative h-3 rounded-full" style={{ background: '#09090a' }}>
+                  <div className="relative h-3 rounded-full" style={{ background: 'var(--mm-track)' }}>
                     <div className="h-full rounded-full" style={{ width: `${Math.min(100, headPct || 0)}%`, background: `linear-gradient(90deg, #c2410c, ${ACCENT_SOFT})` }} />
-                    <span aria-hidden className="absolute -top-1 -bottom-1 w-0.5 rounded" style={{ left: `${line}%`, background: '#fff', opacity: 0.75 }} />
+                    <span aria-hidden className="absolute -top-1 -bottom-1 w-0.5 rounded" style={{ left: `${line}%`, background: 'var(--mm-ink)', opacity: 0.7 }} />
                   </div>
                   <div className="flex justify-between text-[11px] mt-1.5" style={{ color: MUTED }}>
                     <span>0%</span><span>Pass {line}%</span>
