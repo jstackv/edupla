@@ -74,6 +74,17 @@ const whole = (v) => (v == null ? '—' : String(Math.round(Math.round(Number(v)
 const statusColor = (p, line) => (p == null ? MUTED : p >= line ? 'var(--mm-ok)' : p >= line - 10 ? 'var(--mm-warn)' : 'var(--mm-bad)');
 const short = (s, n = 12) => (s && s.length > n ? `${s.slice(0, n - 1)}…` : s || '');
 const sortRows = (rows) => [...rows].sort((a, b) => (TYPE_ORDER[a.type] ?? 9) - (TYPE_ORDER[b.type] ?? 9));
+/* Modules ordered by performance, best first: highest % at the top, modules with no
+   result yet at the bottom (A–Z among equals). `pick` chooses which % to rank by. */
+const rankModules = (list, term, pick) => [...list].sort((a, b) => {
+  const pa = pick(a.terms?.[term]?.summary || {});
+  const pb = pick(b.terms?.[term]?.summary || {});
+  if (pa == null && pb == null) return (a.name || '').localeCompare(b.name || '');
+  if (pa == null) return 1;
+  if (pb == null) return -1;
+  if (pb !== pa) return pb - pa;
+  return (a.name || '').localeCompare(b.name || '');
+});
 const partPct = (v, mw) => (v == null || !mw ? null : Math.round((Number(v) / mw) * 1000) / 10);
 
 function DecisionBadge({ decision }) {
@@ -361,7 +372,13 @@ export default function MyMarks() {
   const multi = modules.length > 1;
   const termIdx = terms.indexOf(activeTerm);
 
-  const selected = modules.find(m => m.id === moduleId) || modules[0];
+  // Best-performing module first (by the % shown for the open tab). Until the student
+  // picks one, the top module is the one that is open.
+  const rankedModules = useMemo(
+    () => rankModules(modules, activeTerm, sm => (formativeView ? sm.fa_pct : sm.result_pct)),
+    [modules, activeTerm, formativeView],
+  );
+  const selected = modules.find(m => m.id === moduleId) || rankedModules[0];
   const t = selected?.terms?.[activeTerm] || { assessments: [], summary: {} };
   const sum = t.summary || {};
   const mw = selected?.total_marks;
@@ -416,7 +433,7 @@ export default function MyMarks() {
               </div>
               <p className="text-xs px-1 -mb-2" style={{ color: MUTED }}>Choose a module</p>
               <nav role="tablist" aria-label="Module" className="flex flex-col gap-1.5">
-                {modules.map(m => {
+                {rankedModules.map(m => {
                   const on = m.id === selected.id;
                   const s = m.terms?.[activeTerm]?.summary || {};
                   const p = formativeView ? s.fa_pct : s.result_pct;
@@ -555,7 +572,7 @@ export default function MyMarks() {
         </div>
       )}
 
-      {showReport && <ReportModal modules={modules} term={activeTerm} year={data?.academic_year} onClose={() => setShowReport(false)} />}
+      {showReport && <ReportModal modules={rankModules(modules, activeTerm, sm => sm.result_pct)} term={activeTerm} year={data?.academic_year} onClose={() => setShowReport(false)} />}
     </div>
   );
 }
