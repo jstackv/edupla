@@ -347,7 +347,7 @@ function ReportModal({ modules, term, year, onClose }) {
         <div className="flex items-center justify-between gap-3 px-5 py-4" style={{ borderBottom: `1px solid ${LINE}` }}>
           <div className="min-w-0">
             <h2 className="font-display font-extrabold text-xl">{term} Report</h2>
-            <p className="text-xs mt-0.5" style={{ color: MUTED }}>{year ? `Academic year ${year}` : 'Your term result per module'}</p>
+            <p className="text-xs mt-0.5" style={{ color: MUTED }}>{[modules.length === 1 ? modules[0].name : null, year ? `Academic year ${year}` : null].filter(Boolean).join(' · ') || 'Your term result per module'}</p>
           </div>
           <button type="button" onClick={onClose} aria-label="Close"
             className="w-9 h-9 rounded-full flex items-center justify-center flex-shrink-0"
@@ -655,7 +655,7 @@ export default function MyMarks() {
         </div>
       )}
 
-      {showReport && <ReportModal modules={rankedModules} term={activeTerm} year={data?.academic_year} onClose={() => setShowReport(false)} />}
+      {showReport && <ReportModal modules={selected ? [selected] : []} term={activeTerm} year={data?.academic_year} onClose={() => setShowReport(false)} />}
     </div>
   );
 }
