@@ -75,7 +75,8 @@ const statusColor = (p, line) => (p == null ? MUTED : p >= line ? 'var(--mm-ok)'
 const short = (s, n = 12) => (s && s.length > n ? `${s.slice(0, n - 1)}…` : s || '');
 const sortRows = (rows) => [...rows].sort((a, b) => (TYPE_ORDER[a.type] ?? 9) - (TYPE_ORDER[b.type] ?? 9));
 /* Modules ordered by performance, best first: highest % at the top, modules with no
-   result yet at the bottom (A–Z among equals). `pick` chooses which % to rank by. */
+   result yet at the bottom (A–Z among equals). `pick` chooses which % to rank by
+   (the page always ranks by formative %). */
 const rankModules = (list, term, pick) => [...list].sort((a, b) => {
   const pa = pick(a.terms?.[term]?.summary || {});
   const pb = pick(b.terms?.[term]?.summary || {});
@@ -188,32 +189,129 @@ function MarksChart({ rows, line, activeId, onActive }) {
 }
 
 /* ── One assessment in the list ──────────────────────────────────────── */
-function AssessmentItem({ row, line, selected, onSelect, showType }) {
+const verdictOf = (p, line) => {
+  if (p == null) return { label: 'Not marked', color: MUTED, Icon: Info };
+  if (p >= line) return { label: `Above ${line}%`, color: 'var(--mm-ok)', Icon: CheckCircle2 };
+  if (p >= line - 10) return { label: `Near ${line}%`, color: 'var(--mm-warn)', Icon: AlertCircle };
+  return { label: `Below ${line}%`, color: 'var(--mm-bad)', Icon: AlertCircle };
+};
+const tint = (pct = 14) => `color-mix(in srgb, currentColor ${pct}%, transparent)`;
+
+/* One assessment: its number and name, the mark you got out of the maximum, a bar with the
+   pass line marked on it, and a plain verdict. Click a row to see it on the chart. */
+function AssessmentRow({ row, index, line, selected, onSelect, showType }) {
   const meta = TYPE_META[row.type] || TYPE_META.FA;
+  const v = verdictOf(row.pct, line);
   const missing = row.marks == null;
-  const c = statusColor(row.pct, line);
   return (
     <li>
       <button type="button" onClick={() => onSelect(row.id)} aria-pressed={selected}
-        className="w-full flex items-center gap-3 p-3 rounded-2xl text-left transition-colors"
-        style={{ background: selected ? 'rgba(234,88,12,0.12)' : 'var(--mm-soft)', border: `1px solid ${selected ? 'rgba(234,88,12,0.5)' : LINE}` }}>
-        <span className="w-11 h-11 rounded-full flex items-center justify-center flex-shrink-0"
-          style={{ background: 'var(--mm-soft)', border: `1px solid ${LINE}`, color: meta.color }}>
-          <meta.Icon className="w-5 h-5" />
-        </span>
-        <span className="min-w-0 flex-1">
-          <span className="block font-bold text-sm leading-snug break-words" style={{ color: INK }}>{row.title}</span>
-          <span className="block text-xs mt-0.5" style={{ color: MUTED }}>
-            {showType ? `${meta.label} · ` : ''}{row.pct == null ? 'Not marked yet' : `${row.pct}%`}
+        className="w-full grid items-center gap-x-4 gap-y-2.5 p-3.5 rounded-2xl text-left transition-colors grid-cols-[minmax(0,1fr)_auto] md:grid-cols-[minmax(0,1.5fr)_88px_minmax(0,1.3fr)_112px]"
+        style={{ background: selected ? 'rgba(234,88,12,0.10)' : 'var(--mm-soft)', border: `1px solid ${selected ? 'rgba(234,88,12,0.55)' : LINE}` }}>
+        {/* name */}
+        <span className="flex items-center gap-3 min-w-0">
+          <span className="w-10 h-10 rounded-xl flex items-center justify-center flex-shrink-0 font-display font-extrabold text-sm"
+            style={{ color: meta.color, background: tint(14), border: `1px solid ${LINE}` }}>
+            {String(index + 1).padStart(2, '0')}
           </span>
-          {row.remarks && <span className="block text-[11px] italic mt-0.5 break-words" style={{ color: MUTED }}>“{row.remarks}”</span>}
+          <span className="min-w-0">
+            <span className="block font-bold text-sm leading-snug break-words" style={{ color: INK }}>{row.title}</span>
+            <span className="flex items-center gap-1.5 text-[11px] mt-0.5" style={{ color: MUTED }}>
+              <meta.Icon className="w-3 h-3" style={{ color: meta.color }} />
+              {showType ? meta.label : 'Formative'}
+              {row.remarks && <span className="italic truncate">· “{row.remarks}”</span>}
+            </span>
+          </span>
         </span>
-        <span className="text-right flex-shrink-0">
-          <span className="block font-display font-extrabold text-xl leading-none" style={{ color: missing ? MUTED : c }}>{whole(row.marks)}</span>
-          <span className="block text-[11px] mt-1" style={{ color: MUTED }}>/ {row.max_marks}</span>
+
+        {/* score */}
+        <span className="text-right md:text-left whitespace-nowrap">
+          <span className="font-display font-extrabold text-2xl leading-none" style={{ color: missing ? MUTED : v.color }}>{whole(row.marks)}</span>
+          <span className="text-xs font-bold" style={{ color: MUTED }}> / {row.max_marks}</span>
+        </span>
+
+        {/* performance bar with the pass line */}
+        <span className="col-span-2 md:col-span-1 flex items-center gap-3">
+          <span className="relative flex-1 h-2.5 rounded-full" style={{ background: 'var(--mm-track)' }}>
+            <span className="absolute left-0 top-0 bottom-0 rounded-full" style={{ width: `${Math.min(row.pct || 0, 100)}%`, background: v.color }} />
+            <span className="absolute -top-1 -bottom-1 w-0.5 rounded" style={{ left: `${line}%`, background: 'var(--mm-ink)', opacity: 0.55 }} title={`Pass line ${line}%`} />
+          </span>
+          <span className="text-sm font-extrabold w-12 text-right" style={{ color: v.color }}>{row.pct == null ? '—' : `${row.pct}%`}</span>
+        </span>
+
+        {/* verdict */}
+        <span className="hidden md:inline-flex justify-self-start items-center gap-1.5 text-[11px] font-extrabold px-2.5 py-1.5 rounded-full whitespace-nowrap"
+          style={{ color: v.color, background: tint(14) }}>
+          <v.Icon className="w-3.5 h-3.5" /> {v.label}
         </span>
       </button>
     </li>
+  );
+}
+
+/* "Your assessments": grouped by type, with a header row and a short summary. */
+function AssessmentsPanel({ rows, line, formativeView, activeId, setActiveId, fallbackId }) {
+  const groups = ['FA', 'IA', 'CA'].map(type => ({ type, list: rows.filter(r => r.type === type) })).filter(g => g.list.length);
+  const marked = rows.filter(r => r.marks != null);
+  const above = marked.filter(r => r.pct >= line).length;
+  const current = activeId || fallbackId;
+
+  return (
+    <section className="rounded-3xl p-4 sm:p-5" style={cardStyle}>
+      <div className="flex flex-wrap items-start justify-between gap-3 mb-4">
+        <div>
+          <h2 className="font-display font-extrabold text-lg leading-tight">Your assessments</h2>
+          <p className="text-xs mt-1" style={{ color: MUTED }}>Select an assessment to see it on the chart. The tick on each bar is the {line}% pass line.</p>
+        </div>
+        {rows.length > 0 && (
+          <div className="flex flex-wrap gap-2">
+            <span className="text-xs font-bold px-3 py-1.5 rounded-full" style={{ background: 'var(--mm-soft2)', color: INK }}>
+              {marked.length} of {rows.length} marked
+            </span>
+            {marked.length > 0 && (
+              <span className="text-xs font-bold px-3 py-1.5 rounded-full" style={{ color: above === marked.length ? 'var(--mm-ok)' : 'var(--mm-warn)', background: tint(14) }}>
+                {above} above the pass line
+              </span>
+            )}
+          </div>
+        )}
+      </div>
+
+      {rows.length === 0 ? (
+        <p className="text-sm py-6 text-center" style={{ color: MUTED }}>Marks will appear here once your teacher publishes them.</p>
+      ) : (
+        <>
+          {/* column captions (wide screens) */}
+          <div className="hidden md:grid grid-cols-[minmax(0,1.5fr)_88px_minmax(0,1.3fr)_112px] gap-x-4 px-3.5 pb-2 text-[10px] font-extrabold uppercase tracking-wider" style={{ color: MUTED }}>
+            <span>Assessment</span><span>Mark</span><span>Performance</span><span>Result</span>
+          </div>
+          <div className="space-y-5">
+            {groups.map(g => {
+              const meta = TYPE_META[g.type];
+              return (
+                <div key={g.type}>
+                  {!formativeView && (
+                    <p className="flex items-center gap-2 text-[11px] font-extrabold uppercase tracking-wider mb-2 px-1" style={{ color: meta.color }}>
+                      <meta.Icon className="w-3.5 h-3.5" /> {meta.label} {g.list.length > 1 ? `assessments · ${g.list.length}` : 'assessment'}
+                    </p>
+                  )}
+                  <ul className="space-y-2">
+                    {g.list.map((r, i) => (
+                      <AssessmentRow key={r.id} row={r} index={i} line={line} showType={!formativeView}
+                        selected={current === r.id} onSelect={setActiveId} />
+                    ))}
+                  </ul>
+                </div>
+              );
+            })}
+          </div>
+        </>
+      )}
+      <p className="flex items-start gap-2 text-xs mt-4" style={{ color: MUTED }}>
+        <Info className="w-4 h-4 flex-shrink-0 mt-px" />
+        <span>Only marks your teacher has approved are shown.</span>
+      </p>
+    </section>
   );
 }
 
@@ -372,11 +470,12 @@ export default function MyMarks() {
   const multi = modules.length > 1;
   const termIdx = terms.indexOf(activeTerm);
 
-  // Best-performing module first (by the % shown for the open tab). Until the student
+  // Modules are ranked by FORMATIVE performance (best first) and stay in that order when
+  // switching between "All Formative Assessments" and the term report. Until the student
   // picks one, the top module is the one that is open.
   const rankedModules = useMemo(
-    () => rankModules(modules, activeTerm, sm => (formativeView ? sm.fa_pct : sm.result_pct)),
-    [modules, activeTerm, formativeView],
+    () => rankModules(modules, activeTerm, sm => sm.fa_pct),
+    [modules, activeTerm],
   );
   const selected = modules.find(m => m.id === moduleId) || rankedModules[0];
   const t = selected?.terms?.[activeTerm] || { assessments: [], summary: {} };
@@ -550,29 +649,13 @@ export default function MyMarks() {
             </div>
 
             {/* Assessments */}
-            <section className="rounded-3xl p-4 sm:p-5" style={cardStyle}>
-              <h2 className="font-display font-extrabold text-lg mb-3">Your assessments</h2>
-              {rows.length === 0 ? (
-                <p className="text-sm py-6 text-center" style={{ color: MUTED }}>Marks will appear here once your teacher publishes them.</p>
-              ) : (
-                <ul className="grid gap-2.5 md:grid-cols-2">
-                  {rows.map(r => (
-                    <AssessmentItem key={r.id} row={r} line={line} showType={!formativeView}
-                      selected={(activeId || chartRows[chartRows.length - 1]?.id) === r.id}
-                      onSelect={setActiveId} />
-                  ))}
-                </ul>
-              )}
-              <p className="flex items-start gap-2 text-xs mt-4" style={{ color: MUTED }}>
-                <Info className="w-4 h-4 flex-shrink-0 mt-px" />
-                <span>Only marks your teacher has approved are shown.</span>
-              </p>
-            </section>
+            <AssessmentsPanel rows={rows} line={line} formativeView={formativeView}
+              activeId={activeId} setActiveId={setActiveId} fallbackId={chartRows[chartRows.length - 1]?.id} />
           </main>
         </div>
       )}
 
-      {showReport && <ReportModal modules={rankModules(modules, activeTerm, sm => sm.result_pct)} term={activeTerm} year={data?.academic_year} onClose={() => setShowReport(false)} />}
+      {showReport && <ReportModal modules={rankedModules} term={activeTerm} year={data?.academic_year} onClose={() => setShowReport(false)} />}
     </div>
   );
 }
