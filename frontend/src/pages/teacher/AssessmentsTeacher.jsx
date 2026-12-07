@@ -38,6 +38,7 @@ import {
   BarChart3, CalendarDays, Inbox, Lock,
   ArrowRight, Home, Layers,
 } from 'lucide-react';
+import MarksReportModal from '../../components/common/MarksReportModal';
 
 /* ─────────── Constants ─────────── */
 const TERMS = ['Term 1', 'Term 2', 'Term 3'];
@@ -1599,153 +1600,10 @@ export default function TeacherAssessments() {
           The class/module picker is kept, just collapsed behind a
           "Change" action, for the rare case neither was pre-selected.
       ══════════════════════════════════════════════════════════ */}
-      {/* ── Marks report: every assessment of this module this term, the
-          averages converted to the module weight, and the resulting % ── */}
-      {summary && (
-        <div
-          onClick={e => { if (e.target === e.currentTarget) setSummary(null); }}
-          style={{ position: 'fixed', inset: 0, zIndex: 1000, background: 'rgba(0,0,0,0.6)', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 16 }}
-        >
-          <div style={{ width: '100%', maxWidth: 1100, maxHeight: '92vh', display: 'flex', flexDirection: 'column', borderRadius: 20, overflow: 'hidden', background: dark ? '#141414' : '#fff', border: `1px solid ${dark ? '#262626' : '#e5e7eb'}`, boxShadow: '0 24px 70px rgba(0,0,0,0.45)' }}>
-            <div style={{ padding: '18px 24px', background: `linear-gradient(135deg, ${T.navy}, ${T.blueBright})`, color: '#fff', display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: 12 }}>
-              <div style={{ minWidth: 0 }}>
-                <div style={{ fontSize: 11, fontWeight: 800, letterSpacing: '0.08em', textTransform: 'uppercase', opacity: 0.8 }}>Marks Report</div>
-                <div style={{ fontSize: 19, fontWeight: 800, marginTop: 2 }}>{summary.course.name}</div>
-                <div style={{ fontSize: 12.5, opacity: 0.9, marginTop: 3 }}>{summary.class.name} · {summary.term} · {summary.academic_year} · Module weight {summary.course.total_marks}</div>
-              </div>
-              <div style={{ display: 'flex', gap: 8, flexShrink: 0 }}>
-                <button className="ta-btn" onClick={printSummary} style={{ display: 'flex', alignItems: 'center', gap: 6, padding: '8px 14px', borderRadius: 10, border: 'none', background: 'rgba(255,255,255,0.18)', color: '#fff', fontSize: 12, fontWeight: 700, cursor: 'pointer' }}>
-                  <Download size={13} /> Print / PDF
-                </button>
-                <button className="ta-btn" onClick={() => setSummary(null)} style={{ border: 'none', background: 'rgba(255,255,255,0.18)', borderRadius: 10, width: 34, height: 34, cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-                  <X size={16} color="#fff" />
-                </button>
-              </div>
-            </div>
-
-            {/* Report type: only the formative assessments, or the complete picture */}
-            <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', padding: '14px 24px 0' }}>
-              {[
-                { key: 'formative', title: 'Formative only', hint: 'All formative assessments, their average over the module weight, % and decision' },
-                { key: 'complete',  title: 'Complete',       hint: summary?.assessments?.some(a => a.type === 'IA') ? 'All formatives, the integrated and the comprehensive' : 'All formatives and the comprehensive' },
-              ].map(o => {
-                const on = reportMode === o.key;
-                return (
-                  <button
-                    key={o.key} type="button" className="ta-btn" onClick={() => setReportMode(o.key)}
-                    style={{
-                      flex: '1 1 260px', textAlign: 'left', padding: '10px 14px', borderRadius: 12, cursor: 'pointer',
-                      border: `1.5px solid ${on ? T.blueBright : (dark ? '#333333' : '#e5e7eb')}`,
-                      background: on ? `${T.blueBright}18` : (dark ? '#171717' : '#f9fafb'),
-                    }}
-                  >
-                    <div style={{ display: 'flex', alignItems: 'center', gap: 7, fontSize: 13, fontWeight: 800, color: on ? T.blueBright : (dark ? '#e2e8f0' : '#131313') }}>
-                      <span style={{ width: 14, height: 14, borderRadius: '50%', border: `2px solid ${on ? T.blueBright : (dark ? '#4a5568' : '#9ca3af')}`, display: 'inline-flex', alignItems: 'center', justifyContent: 'center' }}>
-                        {on && <span style={{ width: 6, height: 6, borderRadius: '50%', background: T.blueBright }} />}
-                      </span>
-                      {o.title}
-                    </div>
-                    <div style={{ fontSize: 11, marginTop: 3, color: dark ? '#7b839a' : '#6b7280', lineHeight: 1.4 }}>{o.hint}</div>
-                  </button>
-                );
-              })}
-            </div>
-
-            <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', padding: '14px 24px 4px' }}>
-              {[
-                { label: reportView.formativeOnly ? 'Formative assessments' : 'Assessments', val: reportView.assessments.length, color: T.navy },
-                { label: 'Class average', val: reportView.stats.class_average_pct != null ? reportView.stats.class_average_pct + '%' : '—', color: T.blueBright },
-                { label: 'Competent', val: reportView.stats.competent, color: T.green },
-                { label: 'Not yet competent', val: reportView.stats.not_yet_competent, color: T.red },
-              ].map(c => (
-                <div key={c.label} style={{ padding: '10px 16px', borderRadius: 12, border: `1px solid ${dark ? '#262626' : '#e5e7eb'}`, background: dark ? '#171717' : '#f9fafb', minWidth: 120 }}>
-                  <div className="ta-mono" style={{ fontSize: 20, fontWeight: 800, color: c.color, lineHeight: 1.1 }}>{c.val}</div>
-                  <div style={{ fontSize: 10.5, fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.06em', color: dark ? '#7b839a' : '#6b7280', marginTop: 3 }}>{c.label}</div>
-                </div>
-              ))}
-            </div>
-
-            <div style={{ padding: '10px 24px 4px', fontSize: 12, color: dark ? '#7b839a' : '#6b7280', lineHeight: 1.5 }}>
-              {reportView.formativeOnly
-                ? <>Formative avg = (sum of all formative marks × {summary.course.total_marks}) ÷ (sum of all formative maximums). % = Formative avg ÷ {summary.course.total_marks}. Passing line {summary.stats.passing_line}%. Marks are rounded to whole numbers; percentages keep their decimal so ranks stay separate.</>
-                : <>Each type's mark = (sum of its marks × {summary.course.total_marks}) ÷ (sum of its maximums). Term % = {reportView.hasIA ? `(Formative + Integrated + Comprehensive) ÷ (3 × ${summary.course.total_marks})` : `(Formative + Comprehensive) ÷ (2 × ${summary.course.total_marks})`}. Passing line {summary.stats.passing_line}%. Marks are rounded to whole numbers; percentages keep their decimal so ranks stay separate.</>}
-            </div>
-
-            {/* Order of the list — Print / PDF follows whatever is chosen here */}
-            <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap', padding: '6px 24px 0' }}>
-              <span style={{ fontSize: 11, fontWeight: 800, textTransform: 'uppercase', letterSpacing: '0.06em', color: dark ? '#7b839a' : '#6b7280' }}>Sort by</span>
-              <div style={{ display: 'inline-flex', padding: 3, gap: 3, borderRadius: 10, border: `1px solid ${dark ? '#262626' : '#e5e7eb'}`, background: dark ? '#171717' : '#f9fafb' }}>
-                {[{ key: 'performance', label: 'Performance' }, { key: 'alphabetical', label: 'Alphabetical (A–Z)' }].map(o => {
-                  const on = reportSort === o.key;
-                  return (
-                    <button key={o.key} type="button" className="ta-btn" onClick={() => setReportSort(o.key)}
-                      style={{ padding: '6px 12px', borderRadius: 8, border: 'none', cursor: 'pointer', fontSize: 12, fontWeight: 700, background: on ? T.blueBright : 'transparent', color: on ? '#fff' : (dark ? '#cbd5e1' : '#404040') }}>
-                      {o.label}
-                    </button>
-                  );
-                })}
-              </div>
-              <span style={{ fontSize: 11.5, color: dark ? '#7b839a' : '#6b7280' }}>
-                {reportSort === 'performance' ? 'Highest % first · the # column is the rank' : 'Names A–Z · the # column is the row number'}
-              </span>
-            </div>
-
-            <div style={{ flex: 1, minHeight: 0, overflow: 'auto', padding: '10px 24px 22px' }}>
-              {reportView.assessments.length === 0 ? (
-                <div style={{ textAlign: 'center', padding: '40px 0', color: dark ? '#7b839a' : '#6b7280', fontSize: 13 }}>No {reportView.formativeOnly ? 'formative ' : ''}assessments created for this module in {summary.term} yet.</div>
-              ) : (
-                <div style={{ overflowX: 'auto', borderRadius: 12, border: `1px solid ${dark ? '#262626' : '#eef0f4'}` }}>
-                  <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 12.5 }}>
-                    <thead>
-                      <tr>
-                        {['#', 'Student'].map(h => <th key={h} style={{ padding: '9px 12px', textAlign: 'left', background: dark ? '#1f1f1f' : '#f9fafb', color: dark ? '#7b839a' : '#6b7280', fontSize: 11, fontWeight: 700, whiteSpace: 'nowrap', borderBottom: `1px solid ${dark ? '#262626' : '#e5e7eb'}` }}>{h}</th>)}
-                        {reportView.assessments.map(a => {
-                          const meta = ASSESSMENT_TYPES.find(t => t.key === a.type);
-                          return (
-                            <th key={a.id} title={a.title} style={{ padding: '9px 12px', textAlign: 'center', background: dark ? '#1f1f1f' : '#f9fafb', color: meta?.color || '#6b7280', fontSize: 11, fontWeight: 700, whiteSpace: 'nowrap', borderBottom: `1px solid ${dark ? '#262626' : '#e5e7eb'}` }}>
-                              {a.title}<div style={{ fontWeight: 500, opacity: 0.8 }}>/ {a.max_marks}</div>
-                            </th>
-                          );
-                        })}
-                        {(reportView.formativeOnly
-                          ? [`Formative avg /${summary.course.total_marks}`, '%', 'Decision']
-                          : [`Formative avg /${summary.course.total_marks}`, ...(reportView.hasIA ? [`Integrated avg /${summary.course.total_marks}`] : []), `Comprehensive /${summary.course.total_marks}`, 'Term %', 'Decision']
-                        ).map(h => (
-                          <th key={h} style={{ padding: '9px 12px', textAlign: 'center', background: dark ? '#1b2233' : '#eef4ff', color: dark ? '#9db4e8' : '#1e3a8a', fontSize: 11, fontWeight: 800, whiteSpace: 'nowrap', borderBottom: `1px solid ${dark ? '#262626' : '#e5e7eb'}` }}>{h}</th>
-                        ))}
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {reportView.students.map(({ st, rank }, i) => {
-                        const fmt = wholeMark;
-                        const pc = reportView.pctOf(st);
-                        const decision = reportView.decisionOf(st);
-                        return (
-                          <tr key={st.student_id} style={{ background: i % 2 === 0 ? 'transparent' : (dark ? '#ffffff04' : '#fafafa'), borderBottom: `1px solid ${dark ? '#262626' : '#f1f5f9'}` }}>
-                            <td style={{ padding: '8px 12px', color: dark ? '#7b839a' : '#9ca3af' }}>{rank ?? '—'}</td>
-                            <td style={{ padding: '8px 12px', fontWeight: 600, color: dark ? '#e2e8f0' : '#404040', whiteSpace: 'nowrap' }}>{st.name}</td>
-                            {reportView.assessments.map(a => (
-                              <td key={a.id} className="ta-mono" style={{ padding: '8px 12px', textAlign: 'center', color: dark ? '#cbd5e1' : '#404040' }}>{wholeMark(st.scores[a.id]?.marks)}</td>
-                            ))}
-                            <td className="ta-mono" style={{ padding: '8px 12px', textAlign: 'center', fontWeight: 700, background: dark ? '#1b223322' : '#f5f9ff' }}>{fmt(st.fa_avg)}</td>
-                            {!reportView.formativeOnly && (
-                              <>
-                                {reportView.hasIA && <td className="ta-mono" style={{ padding: '8px 12px', textAlign: 'center', fontWeight: 700, background: dark ? '#1b223322' : '#f5f9ff' }}>{fmt(st.ia_avg)}</td>}
-                                <td className="ta-mono" style={{ padding: '8px 12px', textAlign: 'center', fontWeight: 700, background: dark ? '#1b223322' : '#f5f9ff' }}>{fmt(st.ca)}</td>
-                              </>
-                            )}
-                            <td className="ta-mono" style={{ padding: '8px 12px', textAlign: 'center', fontWeight: 800, color: pc == null ? (dark ? '#7b839a' : '#9ca3af') : pctColor(pc), background: dark ? '#1b223322' : '#f5f9ff' }}>{pc == null ? '—' : pc + '%'}</td>
-                            <td style={{ padding: '8px 12px', textAlign: 'center', fontWeight: 800, color: decision === 'C' ? T.green : decision === 'NYC' ? T.red : (dark ? '#7b839a' : '#9ca3af'), background: dark ? '#1b223322' : '#f5f9ff' }}>{decision || '—'}</td>
-                          </tr>
-                        );
-                      })}
-                    </tbody>
-                  </table>
-                </div>
-              )}
-            </div>
-          </div>
-        </div>
+      {/* ── Marks report: themed cards, pass-rate donut, class chart and ranking table ── */}
+      {summary && reportView && (
+        <MarksReportModal summary={summary} reportView={reportView} mode={reportMode} setMode={setReportMode}
+          sort={reportSort} setSort={setReportSort} onPrint={printSummary} onClose={() => setSummary(null)} />
       )}
 
       {showModal && (
