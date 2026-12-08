@@ -1,6 +1,7 @@
 const { Course, Assessment, Mark, Class, User, AssessmentSubmission, AssessmentQuestion, AssessmentAttempt, DisciplineRecord, DisciplineMark } = require('../models/db');
 const mongoose = require('mongoose');
 const XLSX = require('xlsx');
+const { parseMarksFile } = require('../utils/marksFileParser');
 const ExcelJS = require('exceljs');
 const PDFDocument = require('pdfkit');
 const { createInAppNotification, createDirectNotification, getStudentEmails, getTeacherEmail } = require('../services/notificationHelpers');
@@ -2166,102 +2167,48 @@ exports.teacherUploadMarks = async (req, res) => {
     }
 
     if (!req.file || !req.file.buffer) {
-      return res.status(400).json({ message: 'No file uploaded. Please select an Excel (.xlsx) file.' });
+      return res.status(400).json({ message: 'No file uploaded. Please choose an Excel, PDF or Word file.' });
     }
 
-    let workbook;
-    try {
-      workbook = XLSX.read(req.file.buffer, { type: 'buffer' });
-    } catch {
-      return res.status(400).json({ message: 'Could not read this file. Please upload a valid .xlsx file.' });
-    }
-
-    const sheet = workbook.Sheets[workbook.SheetNames[0]];
-    if (!sheet) return res.status(400).json({ message: 'The uploaded workbook has no sheets.' });
-
-    const rows = XLSX.utils.sheet_to_json(sheet, { header: 1, defval: '' });
-
-    // Find the header row (contains 'Student ID') instead of assuming a
-    // fixed row number, so minor edits (extra blank rows, etc.) still work.
-    const headerRowIdx = rows.findIndex(r => r.some(cell => String(cell).trim().toLowerCase() === 'student id'));
-    if (headerRowIdx === -1) {
-      return res.status(400).json({ message: 'This does not look like the marks template — the "Student ID" column header was not found. Please use the downloaded template.' });
-    }
-    const headerRow = rows[headerRowIdx].map(c => String(c).trim());
-    const idCol    = headerRow.findIndex(c => c.toLowerCase() === 'student id');
-    const nameCol  = headerRow.findIndex(c => c.toLowerCase() === 'student name');
-    const marksCol = headerRow.findIndex(c => c.toLowerCase().startsWith('marks'));
-    if (idCol === -1 || marksCol === -1) {
-      return res.status(400).json({ message: 'The template is missing required columns. Please use the downloaded template.' });
-    }
-
-    // A row only counts as real student data if it has a name — this
-    // correctly skips the trailing summary/footer row, whose merged text
-    // otherwise lands in this same column index as the hidden Student ID
-    // and would be misread as a bogus student row.
-    const dataRows = rows.slice(headerRowIdx + 1).filter(r => String(r[nameCol] ?? '').trim() !== '');
-
-    // Roster for this assessment's class, so we only accept marks for
-    // students who actually belong to it.
+    // Roster for this assessment's class: the names we look for in the file.
     let students = [];
     const classId = assessment.class_id?._id || assessment.class_id;
     if (classId) {
       const cls = await Class.findById(classId).populate('students', 'name email').lean();
       students = cls?.students || [];
     }
-    const validStudentIds = new Set(students.map(s => String(s._id)));
-
     const maxAllowed = assessmentMax(assessment);
 
     /*
-     * All-or-nothing validation: a filled sheet is only ever applied in
-     * full. If ANY row is out of range, non-numeric, or belongs to a
-     * student outside this class, the whole upload is rejected and NOT a
-     * single mark is written — partially applying a sheet that was filled
-     * in wrong just hides the mistake instead of forcing the teacher to
-     * fix it. Blank cells (no mark yet) are always fine and don't count
-     * as an error.
+     * Any layout is accepted (Excel, PDF, Word): the file is only searched for
+     * the names of this class's students and the mark next to each, in any order.
+     *   • a student not found in the file        → recorded as 0
+     *   • a name in the file that matches nobody → reported, everyone else is still uploaded
+     *   • a mark above the maximum               → NOTHING is uploaded (all-or-nothing)
      */
-    const ops = [];
-    const errors = [];
-    dataRows.forEach((row, i) => {
-      const rowNum = headerRowIdx + 2 + i; // 1-indexed, +1 for header row itself
-      const studentId = String(row[idCol] ?? '').trim();
-      const studentName = String(row[nameCol] ?? '').trim();
-      const who = studentName ? `${studentName} (row ${rowNum})` : `row ${rowNum}`;
-      const rawMarks  = row[marksCol];
+    let parsed;
+    try {
+      parsed = await parseMarksFile(req.file, students, maxAllowed);
+    } catch (e) {
+      return res.status(e.status || 400).json({ message: e.message || 'Could not read this file.' });
+    }
 
-      if (!studentId) return; // blank ID cell on an otherwise blank-ish row; skip quietly
-
-      if (!validStudentIds.has(studentId)) {
-        errors.push(`${who}: this student does not belong to this class/assessment.`);
-        return;
-      }
-
-      if (rawMarks === '' || rawMarks == null) {
-        ops.push({ student_id: studentId, marks: null });
-        return;
-      }
-
-      const num = Number(rawMarks);
-      if (Number.isNaN(num)) {
-        errors.push(`${who}: "${rawMarks}" is not a valid number.`);
-        return;
-      }
-      if (num < 0 || num > maxAllowed) {
-        errors.push(`${who}: ${num} is above the maximum allowed mark of ${maxAllowed}.`);
-        return;
-      }
-
-      ops.push({ student_id: studentId, marks: num });
-    });
-
-    if (errors.length > 0) {
+    if (parsed.overMax.length > 0) {
+      const errors = parsed.overMax.map(o => `${o.name}: ${o.mark} is above the maximum mark of ${maxAllowed}.`);
       return res.status(400).json({
-        message: `Marks upload failed — the Excel file was filled in incorrectly (${errors.length} student${errors.length === 1 ? '' : 's'} with an invalid mark). Nothing was saved. Please correct these entries and re-upload.`,
+        message: `Nothing was uploaded — ${errors.length} mark${errors.length === 1 ? ' is' : 's are'} above the maximum of ${maxAllowed}. Please correct ${errors.length === 1 ? 'it' : 'them'} and upload the file again.`,
         errors,
       });
     }
+    if (parsed.matched === 0) {
+      return res.status(400).json({
+        message: 'None of this class\'s student names were found in the file, so nothing was uploaded. Please check that the file lists the students\' names next to their marks.',
+        errors: parsed.unmatched.slice(0, 10).map(u => `Names of "${u.name}" not match any student of this class.`),
+      });
+    }
+
+    const ops = students.map(s => ({ student_id: String(s._id), marks: parsed.marks.get(String(s._id)) ?? 0 }));
+    const errors = [];
 
     if (ops.length > 0) {
       await Mark.bulkWrite(ops.map(m => ({
@@ -2301,12 +2248,20 @@ exports.teacherUploadMarks = async (req, res) => {
         return b.marks - a.marks;
       });
 
+    const warnings = parsed.unmatched.map(u => `Names of "${u.name}" not match any student of this class — not uploaded.`);
     res.json({
-      message: errors.length > 0
-        ? `Uploaded with ${errors.length} issue${errors.length === 1 ? '' : 's'} — see details.`
-        : 'Marks uploaded successfully',
+      message: `Marks uploaded — ${parsed.matched} of ${students.length} students found in the file`,
       updated: ops.length,
       errors,
+      warnings,
+      summary: {
+        total: students.length,
+        matched: parsed.matched,
+        zeroed: parsed.zeroed,        // not in the file → recorded as 0
+        noMark: parsed.noMark,        // listed but with no readable mark → recorded as 0
+        unmatched: parsed.unmatched,  // names in the file that match nobody
+        duplicates: parsed.duplicates,
+      },
       students: resultStudents,
     });
   } catch (err) { res.status(500).json({ message: err.message }); }

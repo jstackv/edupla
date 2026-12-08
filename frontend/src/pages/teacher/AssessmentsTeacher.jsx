@@ -32,7 +32,7 @@ import AssessmentAttemptsModal from '../../components/common/AssessmentAttemptsM
 import {
   Plus, Edit2, Trash2, X, BookOpen, FileText, Users,
   ChevronRight, Send, Save, Clock, CheckCircle, XCircle,
-  AlertCircle, School, GraduationCap, RefreshCw,
+  AlertCircle, AlertTriangle, CheckCircle2, School, GraduationCap, RefreshCw,
   Download, Upload, TrendingUp, Search, ArrowUp, ArrowDown,
   ArrowUpDown, Sparkles, Filter, X as XSmall, Eraser,
   BarChart3, CalendarDays, Inbox, Lock,
@@ -359,6 +359,7 @@ export default function TeacherAssessments() {
   const [marksSaving, setMarksSaving]     = useState(false);
   const [templateDownloading, setTemplateDownloading] = useState(false);
   const [marksUploading, setMarksUploading]           = useState(false);
+  const [uploadReport, setUploadReport]               = useState(null);   // what the last marks file contained
   const [sortedByPerformance, setSortedByPerformance] = useState(false);
   const fileInputRef = useRef(null);
 
@@ -905,6 +906,7 @@ export default function TeacherAssessments() {
     if (!marksModal?.assessment?._id) return;
 
     setMarksUploading(true);
+    setUploadReport(null);
     try {
       const formData = new FormData();
       formData.append('file', file);
@@ -913,13 +915,14 @@ export default function TeacherAssessments() {
         formData,
         { headers: { 'Content-Type': 'multipart/form-data' } }
       );
-      const { students, updated, message } = res.data;
+      const { students, updated, message, summary, warnings } = res.data;
 
       const newMarks = {};
       students.forEach(s => { newMarks[s.student_id] = s.marks ?? ''; });
       setMarksData(newMarks);
       setMarksModal(prev => ({ ...prev, students }));
       setSortedByPerformance(true);
+      setUploadReport({ fileName: file.name, summary: summary || null, warnings: warnings || [] });
       toast.success(`${message} — ${updated} mark${updated === 1 ? '' : 's'} applied`);
     } catch (e2) {
       // Whole-file rejection (e.g. marks above the maximum, unknown
@@ -1907,20 +1910,58 @@ export default function TeacherAssessments() {
                         boxShadow: marksUploading ? 'none' : `0 4px 14px ${T.violet}59`,
                       }}
                     >
-                      <Upload size={14} /> {marksUploading ? 'Uploading…' : 'Upload Filled Sheet'}
+                      <Upload size={14} /> {marksUploading ? 'Reading file…' : 'Upload Marks File'}
                     </button>
                     <input
                       ref={fileInputRef}
                       type="file"
-                      accept=".xlsx,.xls"
+                      accept=".xlsx,.xls,.csv,.pdf,.docx,.doc"
                       onChange={handleUploadFile}
                       style={{ display: 'none' }}
                     />
                     <span style={{ fontSize: 11, color: dark ? '#7b839a' : '#9ca3af' }}>
-                      Download, fill in marks, then re-upload — the table below refills automatically.
+                      Upload any Excel, PDF or Word file with names and marks — any layout, any order. Students not found get 0; marks above the maximum stop the upload.
                     </span>
                   </div>
                 )}
+
+                {/* ── What the uploaded file contained ── */}
+                {uploadReport && uploadReport.summary && (() => {
+                  const sm = uploadReport.summary;
+                  const list = (arr, n = 8) => arr.slice(0, n).join(', ') + (arr.length > n ? ` and ${arr.length - n} more` : '');
+                  const row = (color, title, body) => (
+                    <div style={{ display: 'flex', gap: 9, alignItems: 'flex-start', padding: '8px 10px', borderRadius: 10, background: `${color}14`, border: `1px solid ${color}40` }}>
+                      <AlertTriangle size={14} style={{ color, flexShrink: 0, marginTop: 2 }} />
+                      <div style={{ fontSize: 12, lineHeight: 1.5, color: dark ? '#e2e8f0' : '#404040' }}>
+                        <strong style={{ color }}>{title}</strong> {body}
+                      </div>
+                    </div>
+                  );
+                  return (
+                    <div className="ta-slide-in" style={{ marginBottom: 14, padding: '12px 14px', borderRadius: 12, background: dark ? '#1f1f1f' : '#f9fafb', border: `1px solid ${dark ? '#333333' : '#e5e7eb'}` }}>
+                      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, marginBottom: 8 }}>
+                        <span style={{ display: 'flex', alignItems: 'center', gap: 7, fontSize: 12.5, fontWeight: 800, color: dark ? '#e2e8f0' : '#404040' }}>
+                          <CheckCircle2 size={14} style={{ color: T.teal }} />
+                          {sm.matched} of {sm.total} students found in “{uploadReport.fileName}”
+                        </span>
+                        <button className="ta-btn" onClick={() => setUploadReport(null)} aria-label="Dismiss"
+                          style={{ border: 'none', background: 'transparent', cursor: 'pointer', color: dark ? '#7b839a' : '#9ca3af', padding: 2 }}>
+                          <X size={14} />
+                        </button>
+                      </div>
+                      <div style={{ display: 'grid', gap: 7 }}>
+                        {sm.unmatched?.length > 0 && row('#f59e0b', `Names of ${list(sm.unmatched.map(u => u.name), 6)} not match`,
+                          'any student of this class — those rows were not uploaded. Check the spelling or add the student, then upload again.')}
+                        {sm.zeroed?.length > 0 && row('#ef4444', `${sm.zeroed.length} student${sm.zeroed.length === 1 ? '' : 's'} not found in the file — recorded as 0:`, list(sm.zeroed))}
+                        {sm.noMark?.length > 0 && row('#ef4444', 'No readable mark for', `${list(sm.noMark)} — recorded as 0.`)}
+                        {sm.duplicates?.length > 0 && row('#8b5cf6', 'Listed more than once (first mark used):', list(sm.duplicates))}
+                        {!sm.unmatched?.length && !sm.zeroed?.length && !sm.noMark?.length && !sm.duplicates?.length && (
+                          <span style={{ fontSize: 12, color: T.teal, fontWeight: 700 }}>Every student was found and their marks were filled in.</span>
+                        )}
+                      </div>
+                    </div>
+                  );
+                })()}
 
                 {sortedByPerformance && (
                   <div className="ta-slide-in" style={{

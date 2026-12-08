@@ -1,7 +1,7 @@
 const express = require('express');
 const router = express.Router();
 const { isAuthenticated, isAdmin, isTeacher } = require('../middleware/auth');
-const { excelUpload } = require('../middleware/upload');
+const { marksFileUpload } = require('../middleware/upload');
 const ctrl = require('../controllers/assessmentController');
 
 // ── ADMIN routes ─────────────────────────────────────────────────────────
@@ -57,7 +57,7 @@ router.post('/teacher/assessments/:id/submit',isAuthenticated, isTeacher, ctrl.t
 
 // Excel marks template download / upload
 router.get('/teacher/assessments/:id/marks/template', isAuthenticated, isTeacher, ctrl.teacherDownloadMarksTemplate);
-router.post('/teacher/assessments/:id/marks/upload',  isAuthenticated, isTeacher, excelUpload.single('file'), ctrl.teacherUploadMarks);
+router.post('/teacher/assessments/:id/marks/upload',  isAuthenticated, isTeacher, marksFileUpload.single('file'), ctrl.teacherUploadMarks);
 router.get('/teacher/assessments/marks-summary', isAuthenticated, isTeacher, ctrl.teacherMarksSummary);
 router.get('/teacher/reports/:assessmentId',  isAuthenticated, isTeacher, ctrl.teacherAssessmentReport);
 

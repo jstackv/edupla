@@ -133,4 +133,15 @@ const chatMediaUpload = multer({
   limits: { fileSize: 25 * 1024 * 1024 }, // 25 MB max per shared photo/file
 });
 
-module.exports = { documentUpload, assignmentUpload, voiceNoteUpload, logoUpload, excelUpload, chatMediaUpload, cloudinary, getResourceType };
+// Marks list upload (any layout): Excel, CSV, PDF or Word — parsed in memory, never stored.
+const marksFileUpload = multer({
+  storage: multer.memoryStorage(),
+  limits: { fileSize: 8 * 1024 * 1024 }, // 8 MB
+  fileFilter: (req, file, cb) => {
+    const ext = (file.originalname || '').split('.').pop().toLowerCase();
+    if (['xlsx', 'xlsm', 'xls', 'csv', 'pdf', 'docx', 'doc'].includes(ext)) cb(null, true);
+    else cb(new Error('Upload an Excel (.xlsx, .xls, .csv), PDF or Word (.docx) file.'));
+  },
+});
+
+module.exports = { documentUpload, assignmentUpload, voiceNoteUpload, logoUpload, excelUpload, marksFileUpload, chatMediaUpload, cloudinary, getResourceType };
