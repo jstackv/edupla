@@ -4692,6 +4692,7 @@ exports.studentGetSharedAssessments = async (req, res) => {
         module_weight: moduleWeight,
         marks_on_mw: scaleScore(bestScore, a.max_marks, moduleWeight),
         percentage,
+        passing_line: passingLineForCategory(a.course_id?.category || 'Complementary modules'),
         decision: best ? computeDecision(rawPct, a.course_id?.category || 'Complementary modules') : null,
         has_pending_grading: attempts.some(x => x.needs_manual_grading),
       };

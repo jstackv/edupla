@@ -25,7 +25,7 @@
  *   GET /assessment/student/attempts/:attemptId/response/pdf  (blob)
  */
 import { useState, useEffect } from 'react';
-import Modal from './Modal';
+import { MMSheet, MM_THEME_CSS, ACCENT, ACCENT_GRAD, INK, MUTED, LINE, mmCardStyle } from './marksTheme';
 import api from '../../utils/api';
 import toast from 'react-hot-toast';
 import {
@@ -91,10 +91,10 @@ function QuestionCard({ a, index }) {
           <div className="arm-options">
             {displayOptions.map(opt => (
               <div key={opt.key} className="arm-option" style={{
-                background: opt.isCorrect ? 'rgba(194, 65, 12,0.1)' : opt.isPicked ? 'rgba(239,68,68,0.08)' : 'var(--surface-50)',
-                borderColor: opt.isCorrect ? 'rgba(194, 65, 12,0.4)' : opt.isPicked ? 'rgba(239,68,68,0.35)' : 'var(--card-border)',
+                background: opt.isCorrect ? 'rgba(194, 65, 12,0.1)' : opt.isPicked ? 'rgba(239,68,68,0.08)' : 'var(--mm-soft)',
+                borderColor: opt.isCorrect ? 'rgba(194, 65, 12,0.4)' : opt.isPicked ? 'rgba(239,68,68,0.35)' : 'var(--mm-line)',
               }}>
-                <span className="arm-option-key" style={{ color: opt.isCorrect ? '#c2410c' : opt.isPicked ? '#ef4444' : 'var(--text-secondary)' }}>{opt.key}</span>
+                <span className="arm-option-key" style={{ color: opt.isCorrect ? '#c2410c' : opt.isPicked ? '#ef4444' : 'var(--mm-muted)' }}>{opt.key}</span>
                 <span className="arm-option-text">{opt.text}</span>
                 {opt.isCorrect && <CheckCircle2 className="w-4 h-4 flex-shrink-0" style={{ color: '#c2410c' }} />}
                 {opt.isPicked && !opt.isCorrect && <XCircle className="w-4 h-4 flex-shrink-0" style={{ color: '#ef4444' }} />}
@@ -109,11 +109,11 @@ function QuestionCard({ a, index }) {
 
         {/* Answer comparison — each side its own tinted panel, not just plain text */}
         <div className="arm-answer-grid">
-          <div className="arm-answer-panel" style={{ background: a.student_answer ? v.bg : 'var(--surface-50)', borderColor: a.student_answer ? v.ring : 'var(--card-border)' }}>
-            <p className="arm-answer-label" style={{ color: a.student_answer ? v.color : 'var(--text-secondary)' }}>
+          <div className="arm-answer-panel" style={{ background: a.student_answer ? v.bg : 'var(--mm-soft)', borderColor: a.student_answer ? v.ring : 'var(--mm-line)' }}>
+            <p className="arm-answer-label" style={{ color: a.student_answer ? v.color : 'var(--mm-muted)' }}>
               <User className="w-3.5 h-3.5" /> Your answer
             </p>
-            <p className="arm-answer-text" style={{ color: a.student_answer ? v.color : 'var(--text-secondary)', fontStyle: a.student_answer ? 'normal' : 'italic' }}>
+            <p className="arm-answer-text" style={{ color: a.student_answer ? v.color : 'var(--mm-muted)', fontStyle: a.student_answer ? 'normal' : 'italic' }}>
               {a.student_answer || 'No answer submitted'}
             </p>
           </div>
@@ -178,29 +178,21 @@ export default function AttemptResponseModal({ attemptId, onClose }) {
   const pctColor = pct == null ? '#c2410c' : pct >= 70 ? '#c2410c' : pct >= 50 ? '#f59e0b' : '#ef4444';
 
   return (
-    <Modal
-      isOpen={true}
-      onClose={onClose}
-      title={data ? `${data.assessment.title} — Attempt ${data.attempt.attempt_number}` : 'Your Responses'}
-      icon={ListChecks}
-      accent="#c2410c"
-      accent2="#c2410c"
-      size="2xl"
-    >
+    <MMSheet onClose={onClose} title={data ? data.assessment.title : 'Your responses'} subtitle={data ? `Attempt ${data.attempt.attempt_number} · question-by-question review` : null}>
       <style>{`
         .arm-hero {
           display: flex; align-items: center; gap: 20px; padding: 20px 22px;
-          border-radius: 18px; margin-bottom: 20px; position: relative; overflow: hidden;
-          background: linear-gradient(135deg, rgba(194, 65, 12,0.1), rgba(194, 65, 12,0.06));
-          border: 1px solid rgba(194, 65, 12,0.18);
+          border-radius: 24px; margin-bottom: 20px; position: relative; overflow: hidden;
+          background: linear-gradient(145deg, var(--mm-card-a), var(--mm-card-b));
+          border: 1px solid var(--mm-line); box-shadow: var(--mm-card-shadow);
         }
         .arm-hero-ring {
           width: 74px; height: 74px; border-radius: 50%; flex-shrink: 0;
           display: flex; align-items: center; justify-content: center; position: relative;
-          background: conic-gradient(var(--arm-pct-color) calc(var(--arm-pct, 0) * 1%), var(--surface-100) 0);
+          background: conic-gradient(var(--arm-pct-color) calc(var(--arm-pct, 0) * 1%), var(--mm-soft2) 0);
         }
         .arm-hero-ring::before {
-          content: ''; position: absolute; inset: 6px; border-radius: 50%; background: var(--card-bg);
+          content: ''; position: absolute; inset: 6px; border-radius: 50%; background: var(--mm-card-a);
         }
         .arm-hero-ring span { position: relative; font-size: 18px; font-weight: 800; color: var(--arm-pct-color); }
         .arm-hero-stats { display: flex; gap: 10px; flex-wrap: wrap; flex: 1; min-width: 0; }
@@ -213,12 +205,12 @@ export default function AttemptResponseModal({ attemptId, onClose }) {
 
         .arm-toolbar {
           display: flex; align-items: center; justify-content: space-between;
-          margin-bottom: 16px; padding-bottom: 12px; border-bottom: 1px solid var(--card-border);
+          margin-bottom: 16px; padding-bottom: 12px; border-bottom: 1px solid var(--mm-line);
         }
 
         .arm-qcard {
-          position: relative; display: flex; border-radius: 18px; overflow: hidden;
-          background: var(--card-bg); border: 1px solid var(--card-border);
+          position: relative; display: flex; border-radius: 22px; overflow: hidden;
+          background: linear-gradient(145deg, var(--mm-card-a), var(--mm-card-b)); border: 1px solid var(--mm-line);
           box-shadow: 0 1px 3px rgba(0,0,0,0.04);
           animation: slideUp 0.4s ease both; transition: box-shadow 0.2s ease, transform 0.2s ease;
         }
@@ -226,32 +218,23 @@ export default function AttemptResponseModal({ attemptId, onClose }) {
         .arm-qcard-bar { width: 6px; flex-shrink: 0; background: linear-gradient(180deg, var(--arm-accent), var(--arm-accent)); }
         .arm-qcard-body {
           padding: 20px 22px 22px; flex: 1; min-width: 0; position: relative;
-          /* Very faint ruled-notebook lines behind the content — a nod to a
-             printed worksheet without committing to an actual paper color,
-             so it reads correctly in both light and dark themes. */
-          background-image: repeating-linear-gradient(
-            to bottom, transparent, transparent 27px,
-            color-mix(in srgb, var(--text-primary) 4%, transparent) 28px
-          );
         }
         /* A small folded-corner cue, top-right of every card — just enough
            of a "page" hint without the card trying to look like an actual
            document. */
         .arm-qcard-body::after {
           content: ''; position: absolute; top: 0; right: 0; width: 16px; height: 16px;
-          background: linear-gradient(135deg, transparent 50%, var(--surface-100) 50%);
+          background: linear-gradient(135deg, transparent 50%, var(--mm-soft2) 50%);
           border-bottom-left-radius: 4px; opacity: 0.7;
         }
 
         .arm-qhead { display: flex; align-items: flex-start; gap: 12px; margin-bottom: 16px; position: relative; }
         .arm-qnum {
           width: 32px; height: 32px; border-radius: 9px; flex-shrink: 0; font-size: 12.5px; font-weight: 800;
-          font-family: Georgia, 'Times New Roman', serif;
           display: flex; align-items: center; justify-content: center; margin-top: 1px;
         }
         .arm-qtext {
-          flex: 1; min-width: 0; font-size: 15px; font-weight: 600; line-height: 1.55; color: var(--text-primary); padding-top: 4px;
-          font-family: Georgia, 'Times New Roman', serif;
+          flex: 1; min-width: 0; font-size: 15px; font-weight: 600; line-height: 1.55; color: var(--mm-ink); padding-top: 4px;
         }
         .arm-pill {
           flex-shrink: 0; display: flex; align-items: center; gap: 5px; font-size: 11.5px; font-weight: 700;
@@ -261,7 +244,7 @@ export default function AttemptResponseModal({ attemptId, onClose }) {
         .arm-options { display: flex; flex-direction: column; gap: 8px; margin-bottom: 4px; position: relative; }
         .arm-option {
           display: flex; align-items: center; gap: 10px; font-size: 13.5px; padding: 12px 14px;
-          border-radius: 12px; border: 1px solid; color: var(--text-primary);
+          border-radius: 12px; border: 1px solid; color: var(--mm-ink);
         }
         .arm-option-key {
           font-weight: 800; font-size: 12px; flex-shrink: 0;
@@ -275,7 +258,7 @@ export default function AttemptResponseModal({ attemptId, onClose }) {
         .arm-ruled-divider {
           height: 1px; margin: 18px 0 16px;
           background: repeating-linear-gradient(
-            to right, var(--card-border) 0, var(--card-border) 6px, transparent 6px, transparent 11px
+            to right, var(--mm-line) 0, var(--mm-line) 6px, transparent 6px, transparent 11px
           );
         }
 
@@ -285,7 +268,7 @@ export default function AttemptResponseModal({ attemptId, onClose }) {
           display: flex; align-items: center; gap: 6px; font-size: 10.5px; font-weight: 800;
           text-transform: uppercase; letter-spacing: 0.06em; margin-bottom: 6px;
         }
-        .arm-answer-text { font-size: 14px; line-height: 1.55; font-family: Georgia, 'Times New Roman', serif; }
+        .arm-answer-text { font-size: 14px; line-height: 1.55; }
 
         @media (max-width: 640px) {
           .arm-hero { flex-direction: column; align-items: stretch; text-align: center; }
@@ -298,16 +281,16 @@ export default function AttemptResponseModal({ attemptId, onClose }) {
 
       {loading ? (
         <div className="flex flex-col items-center justify-center py-20 gap-3">
-          <Loader2 className="w-8 h-8 animate-spin" style={{ color: '#c2410c' }} />
-          <p className="text-sm" style={{ color: 'var(--text-secondary)' }}>Loading your responses…</p>
+          <span className="w-9 h-9 rounded-full border-4 animate-spin" style={{ borderColor: LINE, borderTopColor: ACCENT }} />
+          <p className="text-sm" style={{ color: 'var(--mm-muted)' }}>Loading your responses…</p>
         </div>
       ) : error ? (
         <div className="flex flex-col items-center justify-center py-20 gap-3 text-center px-6">
           <div className="w-14 h-14 rounded-2xl flex items-center justify-center" style={{ background: 'rgba(239,68,68,0.1)' }}>
             <Lock className="w-6 h-6" style={{ color: '#ef4444' }} />
           </div>
-          <p className="text-sm font-semibold" style={{ color: 'var(--text-primary)' }}>{error}</p>
-          <button onClick={onClose} className="btn-secondary text-xs mt-1">Close</button>
+          <p className="text-sm font-semibold" style={{ color: 'var(--mm-ink)' }}>{error}</p>
+          <button onClick={onClose} className="text-xs font-extrabold px-5 h-9 rounded-full mt-1" style={{ background: 'var(--mm-soft2)', color: 'var(--mm-ink)', border: '1px solid var(--mm-line)' }}>Close</button>
         </div>
       ) : (
         <div>
@@ -340,21 +323,21 @@ export default function AttemptResponseModal({ attemptId, onClose }) {
 
           {/* Toolbar */}
           <div className="arm-toolbar">
-            <p className="text-xs font-bold uppercase tracking-wide flex items-center gap-1.5" style={{ color: 'var(--text-secondary)' }}>
+            <p className="text-xs font-bold uppercase tracking-wide flex items-center gap-1.5" style={{ color: 'var(--mm-muted)' }}>
               <Target className="w-3.5 h-3.5" /> {data.answers.length} question{data.answers.length !== 1 ? 's' : ''} reviewed
             </p>
-            <button onClick={downloadPdf} disabled={downloading} className="btn-secondary text-xs flex items-center gap-1.5">
+            <button onClick={downloadPdf} disabled={downloading} className="inline-flex items-center gap-1.5 text-xs font-extrabold px-4 h-9 rounded-full text-white disabled:opacity-60" style={{ background: ACCENT_GRAD }}>
               {downloading ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <FileText className="w-3.5 h-3.5" />}
               Export as PDF
             </button>
           </div>
 
           {/* Question cards */}
-          <div className="space-y-4" style={{ maxHeight: '58vh', overflowY: 'auto', paddingRight: 6 }}>
+          <div className="space-y-4">
             {data.answers.map((a, i) => <QuestionCard key={a.question_id} a={a} index={i} />)}
           </div>
         </div>
       )}
-    </Modal>
+    </MMSheet>
   );
 }

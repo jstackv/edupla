@@ -1,485 +1,112 @@
-import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
+/**
+ * Student → Assessments (online assessments shared by teachers)
+ *
+ * Same visual language as the student "My Marks" page: dark/light cards on the
+ * page background, big numbers, a progress card + chart, and tidy rows.
+ */
+import { useState, useEffect, useCallback, useMemo } from 'react';
 import { useNavigate } from 'react-router-dom';
 import api from '../../utils/api';
 import toast from 'react-hot-toast';
-import Modal from '../../components/common/Modal';
 import StudentResultModal from '../../components/common/StudentResultModal';
 import {
-  ClipboardCheck, Clock, RotateCcw, CalendarClock, AlertTriangle,
-  CheckCircle2, PlayCircle, Loader2, Inbox, Award, Hourglass,
-  Sparkles, ListChecks, BookOpen, TimerReset, Search, X,
-  LayoutGrid, Rows3, ArrowUpDown, Flame, Target,
-  ChevronRight, Zap, Rocket, BarChart3, Info,
+  ClipboardCheck, Clock, RotateCcw, CalendarClock, CheckCircle2, PlayCircle, Inbox, Award, Hourglass,
+  Sparkles, ListChecks, BookOpen, TimerReset, Search, X, Flame, Rocket, BarChart3, ChevronRight, Info, AlertCircle,
 } from 'lucide-react';
+import {
+  ACCENT, ACCENT_GRAD, INK, MUTED, LINE, MM_THEME_CSS, mmCardStyle, mmStatusColor, MMSheet, MMChart, MMResultCard, tint, whole,
+} from '../../components/common/marksTheme';
 
+/* ── helpers ─────────────────────────────────────────────────────────── */
 function fmtDate(d) {
   if (!d) return 'No expiry';
   return new Date(d).toLocaleString('en-US', { weekday: 'short', month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' });
 }
-
 function fmtTime(d) {
   return new Date(d).toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit' });
 }
-
 function daysUntil(d) {
   if (!d) return null;
-  const diff = Math.ceil((new Date(d) - new Date()) / (1000 * 60 * 60 * 24));
-  return diff;
+  return Math.ceil((new Date(d) - new Date()) / 86400000);
 }
-
-/* Same score-color language used on the student Dashboard, so a "good"
-   score reads the same shade of green everywhere in the app. */
-function scoreColor(pct) {
-  if (pct >= 80) return '#10b981';
-  if (pct >= 60) return '#c2410c';
-  if (pct >= 40) return '#f59e0b';
-  return '#ef4444';
+function useNow(intervalMs = 1000) {
+  const [now, setNow] = useState(Date.now());
+  useEffect(() => { const id = setInterval(() => setNow(Date.now()), intervalMs); return () => clearInterval(id); }, [intervalMs]);
+  return now;
 }
-
-function statusInfo(a) {
-  if (a.expired && a.best_score == null) return { key: 'expired', label: 'Expired', color: '#9ca3af', bg: 'rgba(156,163,175,0.15)' };
-  if (a.in_progress_attempt_id) return { key: 'progress', label: 'In progress', color: '#f59e0b', bg: 'rgba(245,158,11,0.14)' };
-  if (a.best_score != null) return { key: 'graded', label: 'Graded', color: '#10b981', bg: 'rgba(16,185,129,0.14)' };
-  if (a.has_pending_grading) return { key: 'pending', label: 'Awaiting grading', color: '#c2410c', bg: 'rgba(194, 65, 12,0.14)' };
-  if (a.not_yet_available) return { key: 'scheduled', label: 'Starts soon', color: '#c2410c', bg: 'rgba(194, 65, 12,0.14)' };
-  if (!a.can_start) return { key: 'locked', label: 'No attempts left', color: '#9ca3af', bg: 'rgba(156,163,175,0.15)' };
-  return { key: 'new', label: 'Not started', color: '#3b82f6', bg: 'rgba(59,130,246,0.14)' };
-}
-
-/* Bucket used by the filter chips — collapses the many fine-grained
-   statuses above into the four groups a student actually thinks in. */
-function bucketOf(a) {
-  const s = statusInfo(a);
-  if (s.key === 'expired') return 'expired';
-  if (s.key === 'progress' || s.key === 'pending') return 'progress';
-  if (s.key === 'graded') return 'graded';
-  return 'todo';
-}
-
-/* Deterministic accent color per module name, so the same module always
-   reads the same hue across the page (card rail, chips, group heading). */
-const MODULE_PALETTE = ['#c2410c', '#c2410c', '#ec4899', '#f59e0b', '#10b981', '#0ea5e9', '#f43f5e', '#14b8a6'];
-function moduleColor(name) {
-  const s = name || 'Other';
-  let hash = 0;
-  for (let i = 0; i < s.length; i++) hash = (hash * 31 + s.charCodeAt(i)) >>> 0;
-  return MODULE_PALETTE[hash % MODULE_PALETTE.length];
-}
-
-/* ── Animated counter — same easing/curve used on the admin Dashboard ── */
-function useCountUp(target, trigger, duration = 1100) {
-  const [val, setVal] = useState(0);
-  useEffect(() => {
-    if (!trigger) { setVal(0); return; }
-    const num = Number(target) || 0;
-    let start = null;
-    let raf;
-    const step = (ts) => {
-      if (!start) start = ts;
-      const p = Math.min((ts - start) / duration, 1);
-      const ease = 1 - Math.pow(1 - p, 3);
-      setVal(Math.round(ease * num));
-      if (p < 1) raf = requestAnimationFrame(step);
-    };
-    raf = requestAnimationFrame(step);
-    return () => cancelAnimationFrame(raf);
-  }, [target, trigger]); // eslint-disable-line
-  return val;
-}
-
-/* Ticking countdown — only mounted once (in the spotlight banner), so a
-   1s interval here is cheap. */
-function useCountdown(target) {
-  const [remaining, setRemaining] = useState(() => (target ? new Date(target) - Date.now() : null));
-  useEffect(() => {
-    if (!target) return;
-    const tick = () => setRemaining(new Date(target) - Date.now());
-    tick();
-    const id = setInterval(tick, 1000);
-    return () => clearInterval(id);
-  }, [target]);
-  return remaining;
-}
-
 function formatRemaining(ms) {
   if (ms == null) return '';
-  if (ms <= 0) return "Time's up";
+  if (ms <= 0) return 'closed';
   const s = Math.floor(ms / 1000);
-  const d = Math.floor(s / 86400);
-  const h = Math.floor((s % 86400) / 3600);
-  const m = Math.floor((s % 3600) / 60);
-  const sec = s % 60;
+  const d = Math.floor(s / 86400), h = Math.floor((s % 86400) / 3600), m = Math.floor((s % 3600) / 60), sec = s % 60;
   if (d > 0) return `${d}d ${h}h ${m}m`;
-  if (h > 0) return `${h}h ${m}m ${sec}s`;
+  if (h > 0) return `${h}h ${m}m`;
   return `${m}m ${sec}s`;
 }
 
-/* Subtle mouse-tracked 3D tilt, applied via direct DOM writes (no React
-   state) so it stays smooth. No-ops for users who prefer reduced motion. */
-const prefersReducedMotion = typeof window !== 'undefined' && window.matchMedia
-  ? window.matchMedia('(prefers-reduced-motion: reduce)').matches
-  : false;
-function useTilt() {
-  const onMove = useCallback((e) => {
-    if (prefersReducedMotion) return;
-    const el = e.currentTarget;
-    const r = el.getBoundingClientRect();
-    const x = (e.clientX - r.left) / r.width;
-    const y = (e.clientY - r.top) / r.height;
-    const rotY = (x - 0.5) * 7;
-    const rotX = (0.5 - y) * 7;
-    el.style.transform = `perspective(900px) rotateX(${rotX}deg) rotateY(${rotY}deg) translateY(-4px)`;
-  }, []);
-  const onLeave = useCallback((e) => { e.currentTarget.style.transform = ''; }, []);
-  return { onMouseMove: onMove, onMouseLeave: onLeave };
+function statusInfo(a) {
+  if (a.expired && a.best_score == null) return { key: 'expired', label: 'Expired', color: 'var(--mm-muted)' };
+  if (a.in_progress_attempt_id) return { key: 'progress', label: 'In progress', color: 'var(--mm-warn)' };
+  if (a.best_score != null) return { key: 'graded', label: 'Graded', color: 'var(--mm-ok)' };
+  if (a.has_pending_grading) return { key: 'pending', label: 'Awaiting grading', color: 'var(--mm-warn)' };
+  if (a.not_yet_available) return { key: 'scheduled', label: 'Starts soon', color: 'var(--mm-accent-text)' };
+  if (!a.can_start) return { key: 'locked', label: 'No attempts left', color: 'var(--mm-muted)' };
+  return { key: 'new', label: 'Not started', color: 'var(--mm-fa, #3b82f6)' };
+}
+function bucketOf(a) {
+  const k = statusInfo(a).key;
+  if (k === 'expired') return 'expired';
+  if (k === 'progress' || k === 'pending') return 'progress';
+  if (k === 'graded') return 'graded';
+  return 'todo';
+}
+const MODULE_PALETTE = ['#ea580c', '#8b5cf6', '#ec4899', '#f59e0b', '#10b981', '#0ea5e9', '#f43f5e', '#14b8a6'];
+function moduleColor(name) {
+  const s = name || 'Other';
+  let h = 0;
+  for (let i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) >>> 0;
+  return MODULE_PALETTE[h % MODULE_PALETTE.length];
 }
 
-function StatusPill({ a }) {
-  const s = statusInfo(a);
-  const pulsing = s.key === 'progress' || s.key === 'pending';
+function Pill({ color, children, pulse }) {
   return (
-    <span
-      className={`badge text-xs flex items-center gap-1.5 flex-shrink-0 ${pulsing ? 'assessment-badge-live' : ''}`}
-      style={{ background: s.bg, color: s.color }}
-    >
-      <span className="w-1.5 h-1.5 rounded-full flex-shrink-0" style={{ background: s.color }} />
-      {s.label}
+    <span className={`inline-flex items-center gap-1.5 text-[11px] font-extrabold px-2.5 py-1 rounded-full whitespace-nowrap ${pulse ? 'mm-pulse' : ''}`}
+      style={{ color, background: tint(14) }}>
+      <span className="w-1.5 h-1.5 rounded-full" style={{ background: 'currentColor' }} />{children}
     </span>
   );
 }
 
-/* A quick "N days left" chip in the same red→amber→green urgency language
-   used elsewhere in the app, so a tight deadline actually looks tight. */
-function ExpiryChip({ expiresAt, expired }) {
-  if (!expiresAt) return null;
-  const diff = daysUntil(expiresAt);
-  if (expired || diff < 0) return null;
-  const { color, bg, label } = diff === 0
-    ? { color: '#c2410c', bg: 'rgba(194, 65, 12,0.14)', label: 'Due today' }
-    : diff <= 2
-      ? { color: '#f59e0b', bg: 'rgba(245,158,11,0.14)', label: `${diff}d left` }
-      : { color: 'var(--text-secondary)', bg: 'var(--surface-100)', label: `${diff}d left` };
+/* ══════════════ Instructions popup ("Ready to start") ══════════════ */
+function DigitBox({ value, label }) {
   return (
-    <span className={`flex items-center gap-1 px-2 py-0.5 rounded-full text-xs font-semibold flex-shrink-0 ${diff <= 0 ? 'assessment-timer-urgent' : ''}`} style={{ background: bg, color }}>
-      <TimerReset className="w-3 h-3" /> {label}
-    </span>
-  );
-}
-
-/* Tells the student when a shared-but-not-open-yet assessment will start.
-   Shown instead of (never alongside) the expiry chip, since "starts in"
-   matters more than "due in" until the start time actually arrives. */
-function StartsChip({ availableFrom }) {
-  if (!availableFrom) return null;
-  return (
-    <span className="flex items-center gap-1 px-2 py-0.5 rounded-full text-xs font-semibold flex-shrink-0" style={{ background: 'rgba(194, 65, 12,0.14)', color: '#c2410c' }}>
-      <CalendarClock className="w-3 h-3" /> Starts {fmtDate(availableFrom)}
-    </span>
-  );
-}
-
-function AssessmentCard({ a, i, onOpen, onViewResult, layout = 'grid' }) {
-  const s = statusInfo(a);
-  const ctaDisabled = a.expired || (!a.can_start && !a.in_progress_attempt_id);
-  const tilt = useTilt();
-  const mColor = moduleColor(a.module_name);
-
-  const cta = a.in_progress_attempt_id
-    ? <><PlayCircle className="w-4 h-4" /> Resume</>
-    : a.not_yet_available
-      ? <><CalendarClock className="w-4 h-4" /> View details</>
-      : a.can_start
-        ? <><PlayCircle className="w-4 h-4" /> View &amp; Start</>
-        : <><CheckCircle2 className="w-4 h-4" /> {a.expired ? 'Expired' : 'No attempts left'}</>;
-
-  if (layout === 'list') {
-    return (
-      <div
-        {...tilt}
-        style={{ '--i': i, borderColor: `color-mix(in srgb, ${s.color} 20%, var(--card-border))`, '--sa-accent': mColor }}
-        className="card assessment-card sa-row p-3.5 flex items-center gap-4 relative"
-      >
-        <span className="sa-row-rail" style={{ background: mColor }} />
-        <div className="w-11 h-11 rounded-xl flex items-center justify-center flex-shrink-0 relative" style={{ background: `${mColor}1f` }}>
-          <BookOpen className="w-5 h-5" style={{ color: mColor }} />
-        </div>
-        <div className="min-w-0 flex-1">
-          <div className="flex items-center gap-2 flex-wrap">
-            <h3 className="font-semibold leading-snug truncate" style={{ color: 'var(--text-primary)' }}>{a.title}</h3>
-            <StatusPill a={a} />
-          </div>
-          <p className="text-xs mt-0.5 truncate" style={{ color: 'var(--text-secondary)' }}>
-            {a.module_name} · By {a.teacher_name} · {a.duration_minutes} min · {a.attempts_left}/{a.max_attempts} left
-            {(a.not_yet_available ? a.available_from : a.expires_at) && (
-              <> · {a.not_yet_available && !a.expired ? 'Opens' : a.expired ? 'Closed' : 'Due'} {fmtDate(a.not_yet_available ? a.available_from : a.expires_at)}</>
-            )}
-          </p>
-        </div>
-        {a.not_yet_available && !a.expired
-          ? <StartsChip availableFrom={a.available_from} />
-          : <ExpiryChip expiresAt={a.expires_at} expired={a.expired} />}
-        {a.best_score != null && (
-          <button
-            onClick={() => onViewResult(a)}
-            className="btn-secondary text-sm flex items-center justify-center gap-2 flex-shrink-0"
-          >
-            <BarChart3 className="w-4 h-4" /> Result
-          </button>
-        )}
-        <button
-          onClick={() => onOpen(a)}
-          disabled={ctaDisabled && !a.not_yet_available}
-          className="btn-primary assessment-cta text-sm flex items-center justify-center gap-2 disabled:opacity-45 disabled:cursor-not-allowed flex-shrink-0"
-        >
-          {cta}
-        </button>
-      </div>
-    );
-  }
-
-  return (
-    <div
-      {...tilt}
-      style={{ '--i': i, borderColor: `color-mix(in srgb, ${s.color} 22%, var(--card-border))`, '--sa-accent': mColor }}
-      className="card assessment-card sa-tilt p-4 flex flex-col gap-3 relative"
-    >
-      {/* Module-colored top rail */}
-      <span className="sa-card-rail" style={{ background: `linear-gradient(90deg, ${mColor}, ${mColor}00)` }} />
-      {/* Ambient status-tinted glow in the corner, same trick used on the dashboard's stat cards */}
-      <div
-        className="pointer-events-none absolute top-0 right-0 w-24 h-24 rounded-2xl"
-        style={{ background: `radial-gradient(circle at top right, ${s.color}22 0%, transparent 70%)` }}
-      />
-
-      <div className="flex items-start justify-between gap-2 relative">
-        <div className="min-w-0">
-          <span className="sa-module-tag" style={{ '--sa-accent': mColor }}>{a.module_name}</span>
-          <h3 className="font-semibold leading-snug mt-1" style={{ color: 'var(--text-primary)' }}>{a.title}</h3>
-          <p className="text-xs mt-0.5 truncate" style={{ color: 'var(--text-secondary)' }}>By {a.teacher_name}</p>
-        </div>
-        <StatusPill a={a} />
-      </div>
-
-      <div className="flex items-center gap-2 flex-wrap text-xs relative">
-        <span className="flex items-center gap-1 px-2 py-0.5 rounded-full" style={{ background: 'var(--surface-100)', color: 'var(--text-secondary)' }}>
-          <Hourglass className="w-3 h-3" /> {a.duration_minutes} min
-        </span>
-        <span className="flex items-center gap-1 px-2 py-0.5 rounded-full" style={{ background: 'var(--surface-100)', color: 'var(--text-secondary)' }}>
-          <RotateCcw className="w-3 h-3" /> {a.attempts_left}/{a.max_attempts} left
-        </span>
-        {a.not_yet_available && !a.expired
-          ? <StartsChip availableFrom={a.available_from} />
-          : <ExpiryChip expiresAt={a.expires_at} expired={a.expired} />}
-      </div>
-
-      {/* Absolute date + day this assessment opens or closes — the chips
-          above only say "1d left" (relative), which stops being useful
-          once you've lost track of what day "today" even is; this always
-          reads the same regardless of when you look at the card. */}
-      {(a.not_yet_available ? a.available_from : a.expires_at) && (
-        <p className="flex items-center gap-1.5 text-[11px] -mt-1.5" style={{ color: 'var(--text-secondary)' }}>
-          <CalendarClock className="w-3 h-3 flex-shrink-0" />
-          {a.not_yet_available && !a.expired
-            ? <>Opens {fmtDate(a.available_from)}</>
-            : <>{a.expired ? 'Closed' : 'Due'} {fmtDate(a.expires_at)}</>}
-        </p>
-      )}
-
-      <div className="flex items-center gap-2 mt-1">
-        {a.best_score != null && (
-          <button
-            onClick={() => onViewResult(a)}
-            className="btn-secondary text-sm flex items-center justify-center gap-2 flex-shrink-0"
-          >
-            <BarChart3 className="w-4 h-4" /> Result
-          </button>
-        )}
-        <button
-          onClick={() => onOpen(a)}
-          disabled={ctaDisabled && !a.not_yet_available}
-          className="btn-primary assessment-cta text-sm flex-1 flex items-center justify-center gap-2 disabled:opacity-45 disabled:cursor-not-allowed"
-        >
-          {cta}
-        </button>
-      </div>
+    <div className="flex-1 rounded-2xl py-3 text-center" style={{ background: 'var(--mm-soft)', border: `1px solid ${LINE}` }}>
+      <div className="font-display font-extrabold text-3xl leading-none tabular-nums" style={{ color: 'var(--mm-accent-text)' }}>{String(Math.max(0, value)).padStart(2, '0')}</div>
+      <div className="text-[10px] font-extrabold uppercase tracking-wide mt-1.5" style={{ color: MUTED }}>{label}</div>
     </div>
   );
 }
 
-function CardSkeleton({ i }) {
-  return (
-    <div style={{ '--i': i }} className="card p-4 flex flex-col gap-3 assessment-stagger">
-      <div className="flex items-start justify-between gap-2">
-        <div className="flex-1">
-          <div className="skeleton h-4 w-3/4 mb-2" />
-          <div className="skeleton h-3 w-1/3" />
-        </div>
-        <div className="skeleton w-11 h-11 rounded-full" />
-      </div>
-      <div className="flex gap-2">
-        <div className="skeleton h-5 w-16 rounded-full" />
-        <div className="skeleton h-5 w-20 rounded-full" />
-      </div>
-      <div className="skeleton h-9 w-full rounded-xl mt-1" />
-    </div>
-  );
-}
-
-/* A single fact tile inside the instructions modal — icon bubble, value,
-   label — with a lift + glow on hover so the grid feels tactile. */
-function StatTile({ icon: Icon, color, value, label, small, i }) {
-  return (
-    <div style={{ '--i': i, '--sa-t-color': color }} className="card sa-modal-stat p-3 relative overflow-hidden assessment-stagger">
-      <div className="w-8 h-8 rounded-lg flex items-center justify-center mb-1.5 relative" style={{ background: `${color}1f` }}>
-        <Icon className="w-4 h-4" style={{ color }} />
-      </div>
-      <div style={{ color: 'var(--text-primary)' }} className={`font-semibold relative ${small ? 'text-xs' : ''}`}>{value}</div>
-      <div className="text-xs relative" style={{ color: 'var(--text-secondary)' }}>{label}</div>
-    </div>
-  );
-}
-
-/* The /instructions endpoint returns a narrower shape than the list
-   endpoint (no can_start / best_score), so this pill is derived only from
-   the fields that payload actually guarantees — avoids StatusPill
-   mis-reading a missing field as "locked". */
-function ModalStatusPill({ data }) {
-  let label, color, bg, pulsing = false;
-  if (data.expired) { label = 'Expired'; color = '#9ca3af'; bg = 'rgba(156,163,175,0.15)'; }
-  else if (data.in_progress_attempt_id) { label = 'In progress'; color = '#f59e0b'; bg = 'rgba(245,158,11,0.14)'; pulsing = true; }
-  else if (data.not_yet_available) { label = 'Starts soon'; color = '#c2410c'; bg = 'rgba(194, 65, 12,0.14)'; }
-  else if (data.attempts_left <= 0) { label = 'No attempts left'; color = '#9ca3af'; bg = 'rgba(156,163,175,0.15)'; }
-  else { label = 'Ready to start'; color = '#3b82f6'; bg = 'rgba(59,130,246,0.14)'; pulsing = true; }
-  return (
-    <span className={`badge text-xs flex items-center gap-1.5 flex-shrink-0 ${pulsing ? 'assessment-badge-live' : ''}`} style={{ background: bg, color }}>
-      <span className="w-1.5 h-1.5 rounded-full flex-shrink-0" style={{ background: color }} />
-      {label}
-    </span>
-  );
-}
-
-function pad2(n) { return String(Math.max(0, n)).padStart(2, '0'); }
-
-/* One tile of the digit-clock countdown. Remounting on value-change (via
-   `key`) retriggers the pop animation for a satisfying per-second tick. */
-function DigitTile({ value, label, color }) {
-  return (
-    <div className="sa-digit-tile" style={{ '--sa-d-color': color }}>
-      <span key={value} className="sa-digit-pop">{pad2(value)}</span>
-      <span className="sa-digit-label">{label}</span>
-    </div>
-  );
-}
-
-/* The centerpiece "beautiful countdown" — a live digital-clock style
-   readout of either "opens in" or "time left to attempt", with an
-   urgency-tinted glass card and (when both bounds are known) a thin
-   progress bar showing how much of the assessment's open window has
-   elapsed. */
-function CountdownShowcase({ target, locked, windowStart, windowEnd }) {
-  const [now, setNow] = useState(Date.now());
-  useEffect(() => {
-    const id = setInterval(() => setNow(Date.now()), 1000);
-    return () => clearInterval(id);
-  }, []);
-
+function Countdown({ target, locked }) {
+  const now = useNow(1000);
   const diff = Math.max(0, new Date(target).getTime() - now);
-  const totalSec = Math.floor(diff / 1000);
-  const days = Math.floor(totalSec / 86400);
-  const hours = Math.floor((totalSec % 86400) / 3600);
-  const mins = Math.floor((totalSec % 3600) / 60);
-  const secs = totalSec % 60;
-  const doneNow = diff <= 0;
-
-  const urgent = !locked && diff <= 30 * 60 * 1000;
-  const soon = !locked && !urgent && diff <= 2 * 60 * 60 * 1000;
-  const color = locked ? '#c2410c' : urgent ? '#ef4444' : soon ? '#f59e0b' : '#c2410c';
-
-  let windowPct = null;
-  if (windowStart && windowEnd) {
-    const s = new Date(windowStart).getTime();
-    const e = new Date(windowEnd).getTime();
-    if (e > s) windowPct = Math.min(100, Math.max(0, ((now - s) / (e - s)) * 100));
-  }
-
+  const total = Math.floor(diff / 1000);
+  const days = Math.floor(total / 86400), hours = Math.floor((total % 86400) / 3600), mins = Math.floor((total % 3600) / 60), secs = total % 60;
   return (
-    <div className={`sa-countdown p-4 relative overflow-hidden ${urgent ? 'sa-countdown-urgent' : ''}`} style={{ '--sa-cd-color': color }}>
-      <span className="sa-countdown-sheen" aria-hidden="true" />
-      <div className="flex items-center gap-2 mb-3 relative">
-        {locked ? <CalendarClock className="w-4 h-4" style={{ color }} /> : <Hourglass className={`w-4 h-4 ${urgent ? 'assessment-timer-urgent' : ''}`} style={{ color }} />}
-        <p className="text-xs font-bold uppercase tracking-wide" style={{ color }}>
-          {doneNow ? (locked ? 'Opening now…' : 'Closed — you can no longer start') : locked ? 'You can start in' : 'Time left to START this assessment'}
-        </p>
-      </div>
-
-      {!doneNow && (
-        <div className="flex items-center gap-2 relative">
-          {days > 0 && <DigitTile value={days} label="Days" color={color} />}
-          <DigitTile value={hours} label="Hrs" color={color} />
-          <DigitTile value={mins} label="Min" color={color} />
-          {days === 0 && <DigitTile value={secs} label="Sec" color={color} />}
-        </div>
-      )}
-
-      {windowPct != null && (
-        <div className="mt-3.5 relative">
-          <div className="sa-window-track">
-            <div className="sa-window-fill" style={{ width: `${windowPct}%`, background: color }} />
-          </div>
-          <p className="text-xs mt-1.5" style={{ color: 'var(--text-secondary)' }}>
-            Open period: {fmtDate(windowStart)} → {fmtDate(windowEnd)}
-          </p>
-        </div>
-      )}
-      {!doneNow && (
-        <p className="text-xs mt-3 relative font-semibold" style={{ color }}>
-          {locked
-            ? 'The Start button unlocks when this reaches zero.'
-            : 'This is NOT your exam time — it is how long you can still press “Start”.'}
-        </p>
-      )}
-    </div>
-  );
-}
-
-/* Plain-language explanation of the two different clocks, with a worked
-   example built from the real dates, so nobody mistakes the "time left to
-   start" countdown for the minutes they will have to answer. */
-function TimingExplainer({ data }) {
-  const mins = data.duration_minutes;
-  const closes = data.expires_at ? new Date(data.expires_at) : null;
-  const exampleStart = closes ? new Date(closes.getTime() - 5 * 60000) : null;
-  const exampleEnd = exampleStart ? new Date(exampleStart.getTime() + mins * 60000) : null;
-  return (
-    <div className="rounded-2xl p-4" style={{ border: '1px solid var(--card-border)', background: 'var(--card-bg, transparent)' }}>
-      <p className="flex items-center gap-2 text-sm font-bold mb-3" style={{ color: 'var(--text-primary)' }}>
-        <Info className="w-4 h-4" style={{ color: '#3b82f6' }} /> Two different clocks — please read
+    <section className="rounded-3xl p-4 sm:p-5" style={mmCardStyle}>
+      <p className="flex items-center gap-2 text-xs font-extrabold uppercase tracking-wide mb-3" style={{ color: 'var(--mm-accent-text)' }}>
+        {locked ? <CalendarClock className="w-4 h-4" /> : <Hourglass className="w-4 h-4" />}
+        {diff <= 0 ? (locked ? 'Opening now…' : 'Closed — you can no longer start') : locked ? 'You can start in' : 'Time left to START this assessment'}
       </p>
-      <div className="grid sm:grid-cols-2 gap-3">
-        <div className="rounded-xl p-3" style={{ background: 'rgba(245,158,11,0.10)', border: '1px solid rgba(245,158,11,0.28)' }}>
-          <p className="text-[11px] font-bold uppercase tracking-wide mb-1" style={{ color: '#f59e0b' }}>① Countdown above</p>
-          <p className="text-sm font-semibold mb-1" style={{ color: 'var(--text-primary)' }}>How long the assessment stays open</p>
-          <p className="text-xs" style={{ color: 'var(--text-secondary)' }}>
-            {data.available_from ? <>It opens at <strong>{fmtTime(data.available_from)}</strong> and </> : 'It '}
-            {closes ? <>closes at <strong>{fmtTime(closes)}</strong>. </> : 'has no closing time. '}
-            Press “Start” before it closes — after that you cannot begin.
-          </p>
+      {diff > 0 && (
+        <div className="flex gap-2.5">
+          {days > 0 && <DigitBox value={days} label="Days" />}
+          <DigitBox value={hours} label="Hrs" />
+          <DigitBox value={mins} label="Min" />
+          {days === 0 && <DigitBox value={secs} label="Sec" />}
         </div>
-        <div className="rounded-xl p-3" style={{ background: 'rgba(16,185,129,0.10)', border: '1px solid rgba(16,185,129,0.28)' }}>
-          <p className="text-[11px] font-bold uppercase tracking-wide mb-1" style={{ color: '#10b981' }}>② Your exam time</p>
-          <p className="text-sm font-semibold mb-1" style={{ color: 'var(--text-primary)' }}>{mins} minutes to answer</p>
-          <p className="text-xs" style={{ color: 'var(--text-secondary)' }}>
-            This clock starts only when you press “Start”. You always get your full {mins} minutes, even if the countdown above runs out while you are answering.
-          </p>
-        </div>
-      </div>
-      {closes && (
-        <p className="text-xs mt-3" style={{ color: 'var(--text-secondary)' }}>
-          <strong style={{ color: 'var(--text-primary)' }}>Example:</strong> if you press Start at {fmtTime(exampleStart)}, you can answer until {fmtTime(exampleEnd)}.
-          If you wait until after {fmtTime(closes)}, the assessment is closed and you can't start it.
-        </p>
       )}
-    </div>
+    </section>
   );
 }
 
@@ -504,216 +131,181 @@ function InstructionsModal({ assessment, onClose, onStart, starting }) {
   }, [assessment.id]); // eslint-disable-line
 
   const mColor = moduleColor(data?.module_name);
-  // Whichever boundary matters right now: "opens in" while locked, else "time left to attempt".
   const countdownTarget = data ? (data.not_yet_available ? data.available_from : (!data.expired ? data.expires_at : null)) : null;
-  const windowStart = data?.available_from || null;
+  const blocked = data && (data.expired || data.not_yet_available || (data.attempts_left <= 0 && !data.in_progress_attempt_id));
+  const closes = data?.expires_at ? new Date(data.expires_at) : null;
 
-  return (
-    <Modal isOpen={true} onClose={onClose} title={assessment.title} size="lg">
-      {loading || !data ? (
-        <div className="flex items-center justify-center py-14">
-          <Loader2 className="w-6 h-6 animate-spin" style={{ color: 'var(--text-secondary)' }} />
-        </div>
-      ) : (
-        <div className="space-y-4">
-          {/* Hero context strip */}
-          <div className="sa-hero p-4 flex items-center gap-3 relative overflow-hidden">
-            <span className="sa-hero-glow" style={{ '--sa-accent': mColor }} aria-hidden="true" />
-            <div className="w-12 h-12 rounded-2xl flex items-center justify-center flex-shrink-0 relative" style={{ background: `linear-gradient(135deg, ${mColor}, ${mColor}99)` }}>
-              <BookOpen className="w-5.5 h-5.5 text-white assessment-icon-float" />
-            </div>
-            <div className="min-w-0 relative flex-1">
-              <span className="sa-module-tag" style={{ '--sa-accent': mColor }}>{data.module_name}</span>
-              <p className="text-sm font-semibold mt-0.5 truncate" style={{ color: 'var(--text-primary)' }}>{data.teacher_name}</p>
-            </div>
-            <ModalStatusPill data={data} />
-          </div>
+  let status = null;
+  if (data) {
+    if (data.expired) status = { label: 'Expired', color: 'var(--mm-muted)' };
+    else if (data.in_progress_attempt_id) status = { label: 'In progress', color: 'var(--mm-warn)' };
+    else if (data.not_yet_available) status = { label: 'Starts soon', color: 'var(--mm-accent-text)' };
+    else if (data.attempts_left <= 0) status = { label: 'No attempts left', color: 'var(--mm-muted)' };
+    else status = { label: 'Ready to start', color: 'var(--mm-ok)' };
+  }
 
-          {countdownTarget && <CountdownShowcase target={countdownTarget} locked={data.not_yet_available} windowStart={windowStart} windowEnd={data.expires_at} />}
-
-          {!data.expired && <TimingExplainer data={data} />}
-
-          <div className="grid grid-cols-2 gap-3 text-sm">
-            <StatTile icon={Clock} color="#c2410c" value={`${data.duration_minutes} min`} label="Your exam time (after you press Start)" i={0} />
-            <StatTile icon={RotateCcw} color="#f59e0b" value={`${data.attempts_left} of ${data.max_attempts}`} label="Attempts left" i={1} />
-            <StatTile icon={ListChecks} color="#10b981" value={`${data.question_count} questions`} label={`Total ${data.total_marks} pts`} i={2} />
-            <StatTile icon={CalendarClock} color="#ef4444" value={fmtDate(data.expires_at)} label="Last moment to start" small i={3} />
-            {data.available_from && (
-              <StatTile icon={CalendarClock} color="#c2410c" value={fmtDate(data.available_from)} label="Opens for starting at" small i={4} />
-            )}
-          </div>
-
-          {data.not_yet_available && (
-            <div className="sa-note sa-note-violet p-3.5 rounded-xl text-sm flex items-start gap-2.5">
-              <CalendarClock className="w-4 h-4 flex-shrink-0 mt-0.5" style={{ color: '#c2410c' }} />
-              <p style={{ color: 'var(--text-secondary)' }}>
-                This assessment isn't open yet. You'll be able to start it on <strong style={{ color: 'var(--text-primary)' }}>{fmtDate(data.available_from)}</strong> — then you will have {data.duration_minutes} minutes to answer, counted from the moment you press Start.
-              </p>
-            </div>
-          )}
-
-          {data.instructions && (
-            <div className="sa-note sa-note-indigo p-3.5 rounded-xl text-sm" style={{ color: 'var(--text-secondary)' }}>
-              {data.instructions}
-            </div>
-          )}
-
-          <div className="sa-note sa-note-amber p-3.5 rounded-xl text-sm flex items-start gap-2.5">
-            <AlertTriangle className="w-4 h-4 text-amber-600 flex-shrink-0 mt-0.5 assessment-timer-urgent" />
-            <p style={{ color: 'var(--text-secondary)' }}>
-              This opens in full screen. Leaving the exam screen or switching to another window/tab submits it automatically, and it also submits automatically when the timer runs out. Make sure you're ready before you start.
-            </p>
-          </div>
-
-          <div className="flex justify-end gap-2">
-            <button onClick={onClose} className="btn-secondary">Cancel</button>
-            <button
-              onClick={() => onStart(data.in_progress_attempt_id)}
-              disabled={starting || (data.expired || data.not_yet_available || (data.attempts_left <= 0 && !data.in_progress_attempt_id))}
-              className={`btn-primary assessment-cta flex items-center gap-2 relative ${!data.not_yet_available && !data.expired ? 'sa-cta-ready' : ''}`}
-            >
-              {starting ? <Loader2 className="w-4 h-4 animate-spin" /> : <PlayCircle className="w-4 h-4" />}
-              {data.in_progress_attempt_id ? 'Resume Assessment' : data.not_yet_available ? 'Not open yet' : 'Start Assessment'}
-            </button>
-          </div>
-        </div>
-      )}
-    </Modal>
-  );
-}
-
-/* Overall completion ring — big-picture "how much of this am I done with"
-   read, separate from the per-assessment score rings below it. */
-function CompletionRing({ pct, size = 84 }) {
-  const [filled, setFilled] = useState(false);
-  useEffect(() => { const t = setTimeout(() => setFilled(true), 150); return () => clearTimeout(t); }, []);
-  const stroke = 8;
-  const r = (size - stroke) / 2;
-  const c = 2 * Math.PI * r;
-  return (
-    <svg width={size} height={size} viewBox={`0 0 ${size} ${size}`} className="flex-shrink-0">
-      <defs>
-        <linearGradient id="sa-ring-grad" x1="0%" y1="0%" x2="100%" y2="100%">
-          <stop offset="0%" stopColor="#c2410c" />
-          <stop offset="100%" stopColor="#c2410c" />
-        </linearGradient>
-      </defs>
-      <circle cx={size / 2} cy={size / 2} r={r} fill="none" stroke="var(--card-border)" strokeWidth={stroke} />
-      <circle
-        cx={size / 2} cy={size / 2} r={r} fill="none" stroke="url(#sa-ring-grad)" strokeWidth={stroke} strokeLinecap="round"
-        strokeDasharray={c} strokeDashoffset={filled ? c - (pct / 100) * c : c}
-        style={{ transition: 'stroke-dashoffset 1.1s cubic-bezier(0.16,1,0.3,1)', transform: 'rotate(-90deg)', transformOrigin: '50% 50%' }}
-      />
-      <text x="50%" y="47%" textAnchor="middle" dominantBaseline="middle" fontSize={size * 0.24} fontWeight="800" fill="var(--text-primary)" style={{ fontVariantNumeric: 'tabular-nums' }}>
-        {Math.round(pct)}%
-      </text>
-      <text x="50%" y="68%" textAnchor="middle" dominantBaseline="middle" fontSize={size * 0.115} fontWeight="600" fill="var(--text-secondary)">
-        done
-      </text>
-    </svg>
-  );
-}
-
-/* Command-center header strip: overall progress ring + key counters with
-   count-up animation. A "new UI feature" pass at giving the student a
-   glance-and-go summary before scanning every card. */
-function CommandCenter({ assessments, loaded }) {
-  const total = assessments.length;
-  const graded = assessments.filter(a => a.best_score != null).length;
-  const inProgress = assessments.filter(a => a.in_progress_attempt_id).length;
-  const toStart = assessments.filter(a => a.can_start && !a.in_progress_attempt_id && a.best_score == null).length;
-  const gradedList = assessments.filter(a => a.best_score != null && a.max_marks);
-  const avgPct = gradedList.length
-    ? Math.round(gradedList.reduce((sum, a) => sum + (a.best_score / a.max_marks) * 100, 0) / gradedList.length)
-    : null;
-  const completionPct = total ? Math.round((graded / total) * 100) : 0;
-
-  const cTotal = useCountUp(total, loaded);
-  const cGraded = useCountUp(graded, loaded);
-  const cProgress = useCountUp(inProgress, loaded);
-  const cToStart = useCountUp(toStart, loaded);
-  const cAvg = useCountUp(avgPct ?? 0, loaded);
-
-  if (total === 0) return null;
-
-  const items = [
-    { label: 'Assigned', value: cTotal, color: '#c2410c', icon: ClipboardCheck },
-    { label: 'Graded', value: cGraded, color: '#10b981', icon: Award },
-    { label: 'In progress', value: cProgress, color: '#f59e0b', icon: Hourglass },
-    { label: 'To start', value: cToStart, color: '#3b82f6', icon: Sparkles },
-  ];
-
-  return (
-    <div className="card sa-command-center p-5 mb-6 relative overflow-hidden">
-      <div className="sa-command-glow" aria-hidden="true" />
-      <div className="flex flex-col sm:flex-row items-center gap-6 relative">
-        <div className="flex items-center gap-4 flex-shrink-0">
-          <CompletionRing pct={completionPct} />
-          <div>
-            <p className="text-xs font-semibold uppercase tracking-wide" style={{ color: 'var(--text-secondary)' }}>Your progress</p>
-            <p className="font-display text-lg font-bold" style={{ color: 'var(--text-primary)' }}>
-              {graded} of {total} completed
-            </p>
-            {avgPct != null && (
-              <p className="text-xs flex items-center gap-1 mt-0.5" style={{ color: scoreColor(avgPct) }}>
-                <Target className="w-3 h-3" /> {cAvg}% average score
-              </p>
-            )}
-          </div>
-        </div>
-
-        <div className="hidden sm:block w-px self-stretch" style={{ background: 'var(--card-border)' }} />
-
-        <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 flex-1 w-full">
-          {items.map((it, i) => (
-            <div key={it.label} style={{ '--i': i }} className="sa-mini-stat assessment-stagger flex items-center gap-2.5 p-2.5 rounded-xl" >
-              <div className="w-9 h-9 rounded-xl flex items-center justify-center flex-shrink-0" style={{ background: `${it.color}1f` }}>
-                <it.icon className="w-4.5 h-4.5" style={{ color: it.color }} />
-              </div>
-              <div className="min-w-0">
-                <p className="text-lg font-bold leading-none" style={{ color: 'var(--text-primary)', fontVariantNumeric: 'tabular-nums' }}>{it.value}</p>
-                <p className="text-xs truncate" style={{ color: 'var(--text-secondary)' }}>{it.label}</p>
-              </div>
-            </div>
-          ))}
-        </div>
-      </div>
+  const footer = (
+    <div className="flex items-center justify-end gap-2.5">
+      <button type="button" onClick={onClose} className="h-12 px-5 rounded-full text-sm font-extrabold"
+        style={{ background: 'var(--mm-soft2)', color: INK, border: `1px solid ${LINE}` }}>Cancel</button>
+      <button type="button" onClick={() => onStart(data?.in_progress_attempt_id)} disabled={!data || starting || blocked}
+        className="h-12 px-7 rounded-full text-sm font-extrabold text-white inline-flex items-center gap-2 disabled:opacity-45 disabled:cursor-not-allowed transition hover:brightness-110"
+        style={{ background: ACCENT_GRAD, boxShadow: blocked ? 'none' : '0 14px 28px -14px #ea580c' }}>
+        <PlayCircle className="w-5 h-5" />
+        {data?.in_progress_attempt_id ? 'Resume Assessment' : data?.not_yet_available ? 'Not open yet' : data?.expired ? 'Closed' : 'Start Assessment'}
+      </button>
     </div>
   );
-}
-
-/* "Up next" spotlight — surfaces the single most pressing assessment (an
-   in-progress attempt, or the soonest-expiring startable one) with a live
-   ticking countdown, so the student never has to hunt for what matters
-   most right now. */
-function SpotlightBanner({ item, onOpen }) {
-  const { a, reason } = item;
-  const target = reason === 'progress' ? null : a.expires_at;
-  const remaining = useCountdown(target);
-  const mColor = moduleColor(a.module_name);
 
   return (
-    <button onClick={() => onOpen(a)} className="sa-spotlight w-full text-left mb-6 relative overflow-hidden">
-      <span className="sa-spotlight-border" aria-hidden="true" />
-      <div className="sa-spotlight-inner p-4 sm:p-5 flex items-center gap-4">
-        <div className="w-12 h-12 rounded-2xl flex items-center justify-center flex-shrink-0 relative" style={{ background: `linear-gradient(135deg, ${mColor}, ${mColor}99)` }}>
-          {reason === 'progress' ? <Zap className="w-5.5 h-5.5 text-white" /> : <Flame className="w-5.5 h-5.5 text-white" />}
+    <MMSheet title={assessment.title} subtitle={data ? `${data.module_name} · ${data.teacher_name}` : null} onClose={onClose} maxWidth="max-w-2xl" footer={footer}>
+      {loading || !data ? (
+        <div className="flex items-center justify-center py-20">
+          <span className="w-9 h-9 rounded-full border-4 animate-spin" style={{ borderColor: LINE, borderTopColor: ACCENT }} />
         </div>
-        <div className="min-w-0 flex-1">
-          <p className="text-xs font-bold uppercase tracking-wide flex items-center gap-1.5" style={{ color: mColor }}>
-            {reason === 'progress' ? <><Hourglass className="w-3 h-3" /> Continue where you left off</> : <><Flame className="w-3 h-3" /> Due soon — don't miss it</>}
-          </p>
-          <p className="font-display font-bold truncate" style={{ color: 'var(--text-primary)' }}>{a.title}</p>
-          <p className="text-xs mt-0.5" style={{ color: 'var(--text-secondary)' }}>
-            {a.module_name} · {a.duration_minutes} min
-            {remaining != null && <> · <span className="font-semibold" style={{ color: remaining <= 3600000 ? '#ef4444' : mColor }}>{formatRemaining(remaining)} left</span></>}
+      ) : (
+        <div className="space-y-3.5">
+          {/* Status + quick facts in one row */}
+          <div className="flex flex-wrap items-center gap-2">
+            <Pill color={status.color}>{status.label}</Pill>
+            <span className="inline-flex items-center gap-1.5 text-xs font-bold px-3 py-1.5 rounded-full" style={{ background: 'var(--mm-soft)', border: `1px solid ${LINE}`, color: MUTED }}>
+              <RotateCcw className="w-3.5 h-3.5" /> {data.attempts_left} of {data.max_attempts} attempts left
+            </span>
+            <span className="inline-flex items-center gap-1.5 text-xs font-bold px-3 py-1.5 rounded-full" style={{ background: 'var(--mm-soft)', border: `1px solid ${LINE}`, color: MUTED }}>
+              <ListChecks className="w-3.5 h-3.5" /> {data.question_count} questions · {data.total_marks} pts
+            </span>
+          </div>
+
+          {countdownTarget && <Countdown target={countdownTarget} locked={data.not_yet_available} />}
+
+          {/* The two clocks */}
+          <div className="grid sm:grid-cols-2 gap-3">
+            <div className="rounded-3xl p-4" style={{ background: 'rgba(245,158,11,0.10)', border: '1px solid rgba(245,158,11,0.28)' }}>
+              <p className="text-[11px] font-extrabold uppercase tracking-wide mb-1" style={{ color: 'var(--mm-warn)' }}>① Countdown above</p>
+              <p className="font-bold text-sm mb-1">How long it stays open</p>
+              <p className="text-xs leading-relaxed" style={{ color: MUTED }}>
+                {data.available_from ? <>Opens <strong style={{ color: INK }}>{fmtDate(data.available_from)}</strong>, </> : null}
+                {closes ? <>closes <strong style={{ color: INK }}>{fmtDate(closes)}</strong>. </> : 'no closing time. '}
+                Press Start before it closes.
+              </p>
+            </div>
+            <div className="rounded-3xl p-4" style={{ background: 'rgba(16,185,129,0.10)', border: '1px solid rgba(16,185,129,0.28)' }}>
+              <p className="text-[11px] font-extrabold uppercase tracking-wide mb-1" style={{ color: 'var(--mm-ok)' }}>② Your exam time</p>
+              <p className="font-bold text-sm mb-1">{data.duration_minutes} minutes to answer</p>
+              <p className="text-xs leading-relaxed" style={{ color: MUTED }}>
+                Starts only when you press Start. You get all {data.duration_minutes} minutes, even if ① runs out meanwhile.
+              </p>
+            </div>
+          </div>
+
+          {data.instructions && (
+            <div className="rounded-3xl p-4 text-sm flex items-start gap-2.5" style={{ background: 'var(--mm-soft)', border: `1px solid ${LINE}` }}>
+              <Info className="w-4 h-4 flex-shrink-0 mt-0.5" style={{ color: ACCENT }} />
+              <p style={{ color: MUTED }}>{data.instructions}</p>
+            </div>
+          )}
+
+          <p className="flex items-start gap-2 text-xs px-1" style={{ color: MUTED }}>
+            <AlertCircle className="w-4 h-4 flex-shrink-0 mt-px" style={{ color: 'var(--mm-warn)' }} />
+            It opens in full screen. Leaving the screen or switching tabs submits it automatically, and so does the timer running out.
           </p>
         </div>
-        <span className="btn-primary assessment-cta text-sm flex items-center gap-2 flex-shrink-0">
-          {reason === 'progress' ? <><PlayCircle className="w-4 h-4" /> Resume</> : <><Rocket className="w-4 h-4" /> View &amp; Start</>}
-          <ChevronRight className="w-4 h-4" />
+      )}
+    </MMSheet>
+  );
+}
+
+/* ══════════════ One assessment row ══════════════ */
+function AssessmentRow({ a, onOpen, onViewResult }) {
+  const s = statusInfo(a);
+  const mColor = moduleColor(a.module_name);
+  const ctaDisabled = a.expired || (!a.can_start && !a.in_progress_attempt_id);
+  const line = a.passing_line ?? 50;
+  const when = a.not_yet_available && !a.expired
+    ? { icon: CalendarClock, text: `Opens ${fmtDate(a.available_from)}` }
+    : a.expires_at ? { icon: TimerReset, text: `${a.expired ? 'Closed' : 'Closes'} ${fmtDate(a.expires_at)}` } : null;
+  const cta = a.in_progress_attempt_id ? 'Resume' : a.not_yet_available ? 'View details' : a.can_start ? 'View & Start' : a.expired ? 'Expired' : 'No attempts left';
+
+  return (
+    <li className="rounded-3xl p-4 flex flex-col md:flex-row md:items-center gap-3 md:gap-4" style={{ ...mmCardStyle }}>
+      <span className="flex items-center gap-3 min-w-0 flex-1">
+        <span className="w-11 h-11 rounded-2xl flex items-center justify-center flex-shrink-0" style={{ background: `${mColor}22`, color: mColor }}>
+          <BookOpen className="w-5 h-5" />
         </span>
-      </div>
+        <span className="min-w-0">
+          <span className="flex items-center gap-2 flex-wrap">
+            <span className="font-bold text-sm sm:text-base leading-snug">{a.title}</span>
+            <Pill color={s.color} pulse={s.key === 'progress'}>{s.label}</Pill>
+          </span>
+          <span className="block text-[12px] mt-1" style={{ color: MUTED }}>
+            {a.module_name} · {a.teacher_name} · {a.duration_minutes} min · {a.attempts_left}/{a.max_attempts} attempts left
+          </span>
+          {when && (
+            <span className="inline-flex items-center gap-1.5 text-[12px] mt-0.5" style={{ color: MUTED }}>
+              <when.icon className="w-3.5 h-3.5" /> {when.text}
+            </span>
+          )}
+        </span>
+      </span>
+
+      {a.percentage != null && (
+        <span className="flex items-center gap-3 md:w-56 flex-shrink-0">
+          <span className="whitespace-nowrap">
+            <span className="font-display font-extrabold text-2xl leading-none" style={{ color: mmStatusColor(a.percentage, line) }}>{whole(a.best_score)}</span>
+            <span className="text-xs font-bold" style={{ color: MUTED }}> / {a.max_marks}</span>
+          </span>
+          <span className="relative flex-1 h-2.5 rounded-full" style={{ background: 'var(--mm-track)' }}>
+            <span className="absolute left-0 top-0 bottom-0 rounded-full" style={{ width: `${Math.min(a.percentage, 100)}%`, background: mmStatusColor(a.percentage, line) }} />
+            <span className="absolute -top-1 -bottom-1 w-0.5 rounded" style={{ left: `${line}%`, background: 'var(--mm-ink)', opacity: 0.55 }} />
+          </span>
+          <span className="text-sm font-extrabold w-11 text-right" style={{ color: mmStatusColor(a.percentage, line) }}>{a.percentage}%</span>
+        </span>
+      )}
+
+      <span className="flex items-center gap-2 flex-shrink-0">
+        {a.best_score != null && (
+          <button type="button" onClick={() => onViewResult(a)}
+            className="h-10 px-4 rounded-full text-xs font-extrabold inline-flex items-center gap-1.5"
+            style={{ background: 'var(--mm-soft2)', color: INK, border: `1px solid ${LINE}` }}>
+            <BarChart3 className="w-4 h-4" /> Result
+          </button>
+        )}
+        <button type="button" onClick={() => onOpen(a)} disabled={ctaDisabled && !a.not_yet_available}
+          className="h-10 px-5 rounded-full text-xs font-extrabold text-white inline-flex items-center gap-1.5 disabled:opacity-45 disabled:cursor-not-allowed transition hover:brightness-110"
+          style={{ background: ACCENT_GRAD, boxShadow: ctaDisabled && !a.not_yet_available ? 'none' : '0 12px 24px -14px #ea580c' }}>
+          {a.in_progress_attempt_id ? <PlayCircle className="w-4 h-4" /> : a.not_yet_available ? <CalendarClock className="w-4 h-4" /> : a.can_start ? <PlayCircle className="w-4 h-4" /> : <CheckCircle2 className="w-4 h-4" />}
+          {cta}
+        </button>
+      </span>
+    </li>
+  );
+}
+
+/* ══════════════ "Up next" banner ══════════════ */
+function Spotlight({ item, onOpen }) {
+  const { a, reason } = item;
+  const now = useNow(1000);
+  const remaining = reason === 'progress' || !a.expires_at ? null : new Date(a.expires_at) - now;
+  return (
+    <button type="button" onClick={() => onOpen(a)} className="w-full text-left rounded-3xl p-4 sm:p-5 flex items-center gap-4 transition hover:brightness-110"
+      style={{ background: 'linear-gradient(135deg, rgba(234,88,12,0.18), rgba(234,88,12,0.06))', border: '1px solid rgba(234,88,12,0.45)' }}>
+      <span className="w-12 h-12 rounded-2xl flex items-center justify-center text-white flex-shrink-0" style={{ background: ACCENT_GRAD }}>
+        {reason === 'progress' ? <Hourglass className="w-6 h-6" /> : <Flame className="w-6 h-6" />}
+      </span>
+      <span className="min-w-0 flex-1">
+        <span className="block text-[11px] font-extrabold uppercase tracking-wide" style={{ color: 'var(--mm-accent-text)' }}>
+          {reason === 'progress' ? 'Continue where you left off' : 'Closing soon — don\'t miss it'}
+        </span>
+        <span className="block font-display font-extrabold text-lg truncate">{a.title}</span>
+        <span className="block text-xs mt-0.5" style={{ color: MUTED }}>
+          {a.module_name} · {a.duration_minutes} min to answer
+          {remaining != null && <> · <strong style={{ color: remaining <= 3600000 ? 'var(--mm-bad)' : INK }}>{formatRemaining(remaining)}</strong> left to start</>}
+        </span>
+      </span>
+      <span className="hidden sm:inline-flex items-center gap-1.5 h-10 px-5 rounded-full text-xs font-extrabold text-white flex-shrink-0" style={{ background: ACCENT_GRAD }}>
+        {reason === 'progress' ? <><PlayCircle className="w-4 h-4" /> Resume</> : <><Rocket className="w-4 h-4" /> View &amp; Start</>}
+        <ChevronRight className="w-4 h-4" />
+      </span>
     </button>
   );
 }
@@ -725,67 +317,13 @@ const FILTERS = [
   { key: 'graded', label: 'Graded', icon: Award },
   { key: 'expired', label: 'Expired', icon: TimerReset },
 ];
-
 const SORTS = [
-  { key: 'default', label: 'Recommended (by module)' },
+  { key: 'default', label: 'By module' },
   { key: 'deadline', label: 'Deadline — soonest first' },
   { key: 'az', label: 'Title — A to Z' },
 ];
 
-function Toolbar({ query, setQuery, filter, setFilter, sort, setSort, view, setView, counts }) {
-  return (
-    <div className="card p-3 mb-6 flex flex-col lg:flex-row lg:items-center gap-3">
-      <div className="relative flex-1 min-w-[200px]">
-        <Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2" style={{ color: 'var(--text-secondary)' }} />
-        <input
-          value={query}
-          onChange={(e) => setQuery(e.target.value)}
-          placeholder="Search assessments, modules, teachers…"
-          className="w-full pl-9 pr-8 py-2 rounded-xl text-sm outline-none transition-colors"
-          style={{ background: 'var(--input-bg)', border: '1px solid var(--input-border)', color: 'var(--text-primary)' }}
-        />
-        {query && (
-          <button onClick={() => setQuery('')} className="absolute right-2.5 top-1/2 -translate-y-1/2 p-0.5 rounded-full hover:bg-black/10">
-            <X className="w-3.5 h-3.5" style={{ color: 'var(--text-secondary)' }} />
-          </button>
-        )}
-      </div>
-
-      <div className="flex items-center gap-1.5 flex-wrap">
-        {FILTERS.map((f) => (
-          <button
-            key={f.key}
-            onClick={() => setFilter(f.key)}
-            className={`sa-filter-chip ${filter === f.key ? 'sa-filter-chip-active' : ''}`}
-          >
-            <f.icon className="w-3.5 h-3.5" />
-            {f.label}
-            <span className="sa-filter-count">{counts[f.key] ?? 0}</span>
-          </button>
-        ))}
-      </div>
-
-      <div className="flex items-center gap-2 flex-shrink-0">
-        <div className="relative">
-          <ArrowUpDown className="w-3.5 h-3.5 absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" style={{ color: 'var(--text-secondary)' }} />
-          <select
-            value={sort}
-            onChange={(e) => setSort(e.target.value)}
-            className="pl-7 pr-3 py-2 rounded-xl text-xs font-medium outline-none appearance-none cursor-pointer"
-            style={{ background: 'var(--input-bg)', border: '1px solid var(--input-border)', color: 'var(--text-primary)' }}
-          >
-            {SORTS.map((s) => <option key={s.key} value={s.key}>{s.label}</option>)}
-          </select>
-        </div>
-        <div className="sa-view-toggle">
-          <button onClick={() => setView('grid')} className={view === 'grid' ? 'active' : ''} title="Grid view"><LayoutGrid className="w-4 h-4" /></button>
-          <button onClick={() => setView('list')} className={view === 'list' ? 'active' : ''} title="List view"><Rows3 className="w-4 h-4" /></button>
-        </div>
-      </div>
-    </div>
-  );
-}
-
+/* ══════════════ Page ══════════════ */
 export default function StudentAssessments() {
   const navigate = useNavigate();
   const [loading, setLoading] = useState(true);
@@ -796,7 +334,7 @@ export default function StudentAssessments() {
   const [query, setQuery] = useState('');
   const [filter, setFilter] = useState('all');
   const [sort, setSort] = useState('default');
-  const [view, setView] = useState('grid');
+  const [activeId, setActiveId] = useState(null);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -809,161 +347,159 @@ export default function StudentAssessments() {
       setLoading(false);
     }
   }, []);
-
   useEffect(() => { load(); }, [load]);
 
   const handleStart = async () => {
     setStarting(true);
-    try {
-      navigate(`/student/assessments/${instructionsFor.id}/attempt`);
-    } finally {
-      setStarting(false);
-    }
+    try { navigate(`/student/assessments/${instructionsFor.id}/attempt`); } finally { setStarting(false); }
   };
 
   const spotlight = useMemo(() => {
     const inProg = assessments.find(a => a.in_progress_attempt_id);
     if (inProg) return { a: inProg, reason: 'progress' };
-    const candidates = assessments
+    const urgent = assessments
       .filter(a => a.can_start && !a.expired && !a.not_yet_available && a.expires_at)
-      .sort((x, y) => new Date(x.expires_at) - new Date(y.expires_at));
-    const urgent = candidates[0];
-    if (urgent) {
-      const d = daysUntil(urgent.expires_at);
-      if (d != null && d <= 3) return { a: urgent, reason: 'urgent' };
-    }
+      .sort((x, y) => new Date(x.expires_at) - new Date(y.expires_at))[0];
+    if (urgent) { const d = daysUntil(urgent.expires_at); if (d != null && d <= 3) return { a: urgent, reason: 'urgent' }; }
     return null;
   }, [assessments]);
 
   const counts = useMemo(() => {
     const c = { all: assessments.length, todo: 0, progress: 0, graded: 0, expired: 0 };
-    assessments.forEach(a => { c[bucketOf(a)] = (c[bucketOf(a)] || 0) + 1; });
+    assessments.forEach(a => { c[bucketOf(a)] += 1; });
     return c;
   }, [assessments]);
+
+  const graded = useMemo(() => assessments.filter(a => a.best_score != null && a.max_marks), [assessments]);
+  const avg = graded.length ? Math.round(graded.reduce((s, a) => s + (a.best_score / a.max_marks) * 100, 0) / graded.length) : null;
+  const line = graded[0]?.passing_line ?? 50;
+  const completion = assessments.length ? Math.round((graded.length / assessments.length) * 100) : 0;
+  const chartRows = graded.map(a => ({ id: a.id, title: a.title, pct: Math.round((a.best_score / a.max_marks) * 100), marks: a.best_score, max_marks: a.max_marks }));
 
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
     return assessments.filter(a => {
       if (filter !== 'all' && bucketOf(a) !== filter) return false;
       if (!q) return true;
-      return a.title.toLowerCase().includes(q)
-        || (a.module_name || '').toLowerCase().includes(q)
-        || (a.teacher_name || '').toLowerCase().includes(q);
+      return a.title.toLowerCase().includes(q) || (a.module_name || '').toLowerCase().includes(q) || (a.teacher_name || '').toLowerCase().includes(q);
     });
   }, [assessments, filter, query]);
 
   const sorted = useMemo(() => {
-    if (sort === 'deadline') {
-      return [...filtered].sort((a, b) => {
-        const ea = a.expires_at ? new Date(a.expires_at).getTime() : Infinity;
-        const eb = b.expires_at ? new Date(b.expires_at).getTime() : Infinity;
-        return ea - eb;
-      });
-    }
+    if (sort === 'deadline') return [...filtered].sort((a, b) => (a.expires_at ? +new Date(a.expires_at) : Infinity) - (b.expires_at ? +new Date(b.expires_at) : Infinity));
     if (sort === 'az') return [...filtered].sort((a, b) => a.title.localeCompare(b.title));
     return filtered;
   }, [filtered, sort]);
 
-  // Group by module for the tidier "Recommended" view
   const grouped = useMemo(() => {
     if (sort !== 'default') return null;
-    return sorted.reduce((acc, a) => {
-      const key = a.module_name || 'Other';
-      (acc[key] = acc[key] || []).push(a);
-      return acc;
-    }, {});
+    return sorted.reduce((acc, a) => { (acc[a.module_name || 'Other'] = acc[a.module_name || 'Other'] || []).push(a); return acc; }, {});
   }, [sorted, sort]);
 
-  const gridCls = view === 'grid' ? 'grid gap-3 sm:grid-cols-2 xl:grid-cols-3 assessment-stagger' : 'flex flex-col gap-2.5 assessment-stagger';
-
-  const renderList = (list) => (
-    <div className={gridCls}>
-      {list.map((a, i) => <AssessmentCard key={a.id} a={a} i={i} onOpen={setInstructionsFor} onViewResult={setResultFor} layout={view} />)}
-    </div>
+  const list = (items) => (
+    <ul className="space-y-3">{items.map(a => <AssessmentRow key={a.id} a={a} onOpen={setInstructionsFor} onViewResult={setResultFor} />)}</ul>
   );
 
   return (
-    <div className="p-6 max-w-6xl mx-auto">
-      <div className="flex items-center gap-3 mb-6 relative">
-        <div
-          className="w-11 h-11 rounded-2xl flex items-center justify-center flex-shrink-0 relative overflow-hidden"
-          style={{ background: 'linear-gradient(135deg, #c2410c, #c2410c)' }}
-        >
-          <div className="absolute inset-0 opacity-40" style={{ background: 'radial-gradient(circle at 30% 30%, rgba(255,255,255,0.6), transparent 60%)' }} />
-          <ClipboardCheck className="w-5 h-5 text-white assessment-icon-float relative" />
-        </div>
+    <div className="mm-root rounded-[2rem] p-3 sm:p-5" style={{ background: 'var(--mm-page)', color: INK }}>
+      <style>{MM_THEME_CSS}</style>
+
+      <header className="flex items-center gap-3 px-1 pt-1 mb-4">
+        <span className="w-11 h-11 rounded-2xl flex items-center justify-center text-white flex-shrink-0" style={{ background: ACCENT_GRAD }}><ClipboardCheck className="w-5 h-5" /></span>
         <div>
-          <h1 className="font-display text-xl font-bold" style={{ color: 'var(--text-primary)' }}>Assessments</h1>
-          <p className="text-sm" style={{ color: 'var(--text-secondary)' }}>Online assessments shared by your teachers</p>
+          <h1 className="font-display font-extrabold text-2xl sm:text-3xl leading-tight">Assessments</h1>
+          <p className="text-sm" style={{ color: MUTED }}>Online assessments shared by your teachers</p>
         </div>
-      </div>
+      </header>
 
       {loading ? (
-        <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
-          {Array.from({ length: 6 }).map((_, i) => <CardSkeleton key={i} i={i} />)}
+        <div className="flex items-center justify-center py-32">
+          <span className="w-9 h-9 rounded-full border-4 animate-spin" style={{ borderColor: LINE, borderTopColor: ACCENT }} />
         </div>
       ) : assessments.length === 0 ? (
-        <div className="card p-12 text-center relative overflow-hidden">
-          <div className="pointer-events-none absolute inset-0" style={{ background: 'radial-gradient(circle at 50% 0%, rgba(194, 65, 12,0.08), transparent 60%)' }} />
-          <div className="sa-empty-orbit" aria-hidden="true">
-            <span /><span /><span />
-          </div>
-          <div className="w-16 h-16 rounded-2xl flex items-center justify-center mx-auto mb-4 relative" style={{ background: 'rgba(194, 65, 12,0.1)' }}>
-            <Inbox className="w-8 h-8 assessment-icon-float" style={{ color: '#c2410c' }} />
-          </div>
-          <p className="font-semibold mb-1 relative" style={{ color: 'var(--text-primary)' }}>Nothing here yet</p>
-          <p className="text-sm relative" style={{ color: 'var(--text-secondary)' }}>No assessments have been shared with your class yet — check back once your teacher publishes one.</p>
+        <div className="rounded-3xl py-20 text-center" style={mmCardStyle}>
+          <Inbox className="w-10 h-10 mx-auto mb-3" style={{ color: 'var(--mm-accent-text)' }} />
+          <p className="font-extrabold text-lg">Nothing here yet</p>
+          <p className="text-sm mt-1" style={{ color: MUTED }}>No assessments have been shared with your class yet — check back once your teacher publishes one.</p>
         </div>
       ) : (
-        <>
-          <CommandCenter assessments={assessments} loaded={!loading} />
-          {spotlight && <SpotlightBanner item={spotlight} onOpen={setInstructionsFor} />}
-          <Toolbar
-            query={query} setQuery={setQuery}
-            filter={filter} setFilter={setFilter}
-            sort={sort} setSort={setSort}
-            view={view} setView={setView}
-            counts={counts}
-          />
+        <div className="space-y-4">
+          {spotlight && <Spotlight item={spotlight} onOpen={setInstructionsFor} />}
+
+          <div className="grid gap-4 md:grid-cols-[300px_minmax(0,1fr)]">
+            <MMResultCard label="Your average" pct={avg} line={line} decision={null} waiting={avg == null ? 'No graded assessment yet' : `Average of ${graded.length} graded assessment${graded.length === 1 ? '' : 's'}`}
+              rows={[
+                { label: 'Assigned', value: assessments.length },
+                { label: 'Graded', value: `${graded.length} / ${assessments.length}` },
+                { label: 'In progress', value: counts.progress },
+                { label: 'Still to do', value: counts.todo },
+              ]}
+              note={`${completion}% of your assessments are graded.`} />
+            <section className="rounded-3xl p-4 sm:p-5 min-w-0" style={mmCardStyle}>
+              <div className="flex flex-wrap items-baseline justify-between gap-2 mb-1">
+                <h2 className="font-display font-extrabold text-lg">Your scores</h2>
+                <span className="text-xs" style={{ color: MUTED }}>Each point is one assessment</span>
+              </div>
+              {chartRows.length === 0 ? (
+                <p className="text-sm text-center py-16" style={{ color: MUTED }}>Your scores will appear here after your first graded assessment.</p>
+              ) : (
+                <MMChart rows={chartRows} line={line} activeId={activeId} onActive={setActiveId} label="Your scores" />
+              )}
+            </section>
+          </div>
+
+          {/* Filters */}
+          <div className="rounded-3xl p-3 flex flex-col lg:flex-row lg:items-center gap-3" style={mmCardStyle}>
+            <div className="relative flex-1 min-w-[200px]">
+              <Search className="w-4 h-4 absolute left-3.5 top-1/2 -translate-y-1/2" style={{ color: MUTED }} />
+              <input value={query} onChange={e => setQuery(e.target.value)} placeholder="Search assessments, modules, teachers…"
+                className="mm-field w-full pl-10 pr-9 h-11 rounded-2xl text-sm"
+                style={{ background: 'var(--mm-soft)', border: `1px solid ${LINE}`, color: INK }} />
+              {query && <button type="button" onClick={() => setQuery('')} className="absolute right-3 top-1/2 -translate-y-1/2" aria-label="Clear"><X className="w-4 h-4" style={{ color: MUTED }} /></button>}
+            </div>
+            <div className="flex flex-wrap gap-2">
+              {FILTERS.map(f => {
+                const on = filter === f.key;
+                return (
+                  <button key={f.key} type="button" onClick={() => setFilter(f.key)}
+                    className="inline-flex items-center gap-2 px-3.5 h-11 rounded-2xl text-sm font-bold transition-colors"
+                    style={on ? { background: ACCENT, color: '#fff', boxShadow: '0 12px 24px -12px #ea580c' } : { background: 'var(--mm-soft)', color: 'var(--mm-nav)', border: `1px solid ${LINE}` }}>
+                    <f.icon className="w-4 h-4" /> {f.label}
+                    <span className="text-[11px] font-extrabold px-1.5 rounded-full" style={{ background: on ? 'rgba(255,255,255,0.22)' : 'var(--mm-soft2)' }}>{counts[f.key]}</span>
+                  </button>
+                );
+              })}
+            </div>
+            <select value={sort} onChange={e => setSort(e.target.value)} aria-label="Sort"
+              className="mm-field h-11 rounded-2xl px-3 text-sm font-bold cursor-pointer"
+              style={{ background: 'var(--mm-soft)', border: `1px solid ${LINE}`, color: INK }}>
+              {SORTS.map(s => <option key={s.key} value={s.key}>{s.label}</option>)}
+            </select>
+          </div>
 
           {sorted.length === 0 ? (
-            <div className="card p-10 text-center">
-              <Search className="w-7 h-7 mx-auto mb-3" style={{ color: 'var(--text-secondary)' }} />
-              <p className="font-semibold mb-1" style={{ color: 'var(--text-primary)' }}>No matches</p>
-              <p className="text-sm" style={{ color: 'var(--text-secondary)' }}>Try a different search term or clear the filter.</p>
+            <div className="rounded-3xl py-14 text-center" style={mmCardStyle}>
+              <Search className="w-8 h-8 mx-auto mb-3" style={{ color: MUTED }} />
+              <p className="font-extrabold">No matches</p>
+              <p className="text-sm mt-1" style={{ color: MUTED }}>Try a different search term or clear the filter.</p>
             </div>
           ) : grouped ? (
-            Object.entries(grouped).map(([module, list]) => (
-              <div key={module} className="mb-7">
-                <div className="flex items-center gap-2 mb-3">
-                  <span className="w-2 h-2 rounded-full flex-shrink-0" style={{ background: moduleColor(module) }} />
-                  <h2 className="text-sm font-bold uppercase tracking-wide" style={{ color: 'var(--text-secondary)' }}>{module}</h2>
-                  <span className="badge text-xs" style={{ background: 'var(--surface-100)', color: 'var(--text-secondary)' }}>{list.length}</span>
+            Object.entries(grouped).map(([module, items]) => (
+              <section key={module}>
+                <div className="flex items-center gap-2 mb-2.5 px-1">
+                  <span className="w-2.5 h-2.5 rounded-full" style={{ background: moduleColor(module) }} />
+                  <h2 className="font-display font-extrabold text-base">{module}</h2>
+                  <span className="text-[11px] font-extrabold px-2 py-0.5 rounded-full" style={{ background: 'var(--mm-soft2)', color: MUTED }}>{items.length}</span>
                 </div>
-                {renderList(list)}
-              </div>
+                {list(items)}
+              </section>
             ))
-          ) : (
-            <div className="mb-7">{renderList(sorted)}</div>
-          )}
-        </>
+          ) : list(sorted)}
+        </div>
       )}
 
-      {instructionsFor && (
-        <InstructionsModal
-          assessment={instructionsFor}
-          onClose={() => setInstructionsFor(null)}
-          onStart={handleStart}
-          starting={starting}
-        />
-      )}
-
-      {resultFor && (
-        <StudentResultModal
-          assessment={resultFor}
-          onClose={() => setResultFor(null)}
-        />
-      )}
+      {instructionsFor && <InstructionsModal assessment={instructionsFor} onClose={() => setInstructionsFor(null)} onStart={handleStart} starting={starting} />}
+      {resultFor && <StudentResultModal assessment={resultFor} onClose={() => setResultFor(null)} />}
     </div>
   );
 }
