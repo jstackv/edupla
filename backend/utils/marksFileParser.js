@@ -22,9 +22,10 @@ const decodeEntities = (s) => s
   .replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&#(\d+);/g, (_, n) => String.fromCharCode(Number(n)));
 const stripTags = (s) => decodeEntities(s.replace(/<br\s*\/?>/gi, ' ').replace(/<[^>]+>/g, ' ')).replace(/\s+/g, ' ').trim();
 
-const rec = (cells) => {
+// grid = the cells are real table columns (Excel / Word), so a cell's index identifies its column.
+const rec = (cells, grid = false) => {
   const clean = cells.map(c => String(c ?? '').trim());
-  return { cells: clean, text: clean.filter(Boolean).join('  ') };
+  return { cells: clean, text: clean.filter(Boolean).join('  '), grid };
 };
 
 function excelRecords(buffer) {
@@ -32,7 +33,7 @@ function excelRecords(buffer) {
   const out = [];
   wb.SheetNames.forEach(name => {
     const rows = XLSX.utils.sheet_to_json(wb.Sheets[name], { header: 1, defval: '', raw: true });
-    rows.forEach(r => { const rc = rec(r); if (rc.text) out.push(rc); });
+    rows.forEach(r => { const rc = rec(r, true); if (rc.text) out.push(rc); });
     out.push({ cells: [], text: '', break: true });   // sheet boundary
   });
   return out;
@@ -47,7 +48,7 @@ async function wordRecords(buffer) {
   while ((m = re.exec(html))) {
     if (m[1] !== undefined) {
       const cells = [...m[1].matchAll(/<t[dh][^>]*>([\s\S]*?)<\/t[dh]>/g)].map(c => stripTags(c[1]));
-      const rc = rec(cells);
+      const rc = rec(cells, true);
       if (rc.text) out.push(rc);
     } else if (m[2] !== undefined || m[3] !== undefined) {
       const t = stripTags(m[2] ?? m[3]);
@@ -198,13 +199,20 @@ function bestStudentFor(tokens, students) {
 /* The mark on a student's line: the first number after the name (so "Name  78  100  78%"
    reads 78), else the last number before it. A "Marks" column header, when the file
    has one, decides the column instead. */
-function pickMark(record, tokens, student, markCol, leadingIsRowNumber) {
+function pickMark(record, tokens, student, markCol, leadingIsRowNumber, ordinal) {
   if (markCol != null && record.cells.length > markCol) {
     const cell = record.cells[markCol];
     if (cell === '' || cell == null) return { value: null };
     const tk = tokenize(String(cell)).find(t => t.kind === 'num' && !t.pct);
     if (tk) return { value: tk.v };
     return { value: null };
+  }
+  // Free text (PDF lines): the Nth number after the name, N from the header's order of columns.
+  if (ordinal != null && !record.grid) {
+    let last = -1;
+    tokens.forEach((t, i) => { if (t.kind === 'word' && student._tok.some(st => sameWord(st, t.w))) last = i; });
+    const afterNums = tokens.filter((t, i) => i > last && t.kind === 'num' && !t.pct && !looksLikeId(t));
+    return { value: afterNums[ordinal] ? afterNums[ordinal].v : null };
   }
   // positions of the words that belong to the student's name
   const lastNameIdx = (() => {
@@ -225,13 +233,48 @@ function pickMark(record, tokens, student, markCol, leadingIsRowNumber) {
   return { value: null };
 }
 
+/* ── Marks columns with different maximums ────────────────────────────────
+   A file can hold several marks columns (e.g. one out of 100 and another out of 10),
+   each with its maximum written in the header: a bare number in the row of the "Names"
+   header, or text like "Marks /100", "FA (100)", "Max 100". The column used is the one whose
+   maximum equals the maximum of the assessment being uploaded. */
+const MARKS_WORD = /^(marks?|score|scores|obtained|marks? obtained|points|result)(\s*\(.*\)|\s*\/.*|\s*out of.*)?$/i;
+const NAME_HEADER = /^(names?|students?(\s+names?)?|full\s*names?|learners?|names? of students?)$/i;
+const NAME_HEADER_WORDS = new Set(['NAME', 'NAMES', 'STUDENT', 'STUDENTS', 'LEARNER', 'LEARNERS']);
+const headerMaxOf = (cell) => {
+  const m = String(cell).match(/(?:\/|\(|out of|max(?:imum)?\.?:?)\s*(\d+(?:[.,]\d+)?)/i);
+  return m ? Number(m[1].replace(',', '.')) : null;
+};
+
+// → { [columnIndex]: maximum } for a header row of a real table (empty when it has none)
+function gridMaxima(cells) {
+  const nameHdr = cells.some(c => NAME_HEADER.test(c.trim()));
+  const found = {};
+  let outOf = null;
+  let marksIdx = -1;
+  cells.forEach((c, i) => {
+    const t = String(c).trim();
+    if (!t) return;
+    if (/^\d+(?:[.,]\d+)?$/.test(t)) { if (nameHdr) found[i] = Number(t.replace(',', '.')); return; }
+    const oo = t.match(/^out of\s*(\d+(?:[.,]\d+)?)/i);
+    if (oo) { outOf = Number(oo[1].replace(',', '.')); return; }
+    if (MARKS_WORD.test(t) && marksIdx === -1) marksIdx = i;
+    if (/[A-Za-z]/.test(t)) {
+      const hm = headerMaxOf(t);
+      if (hm != null && (MARKS_WORD.test(t) || /\bmax/i.test(t) || /^[A-Za-z][A-Za-z .]{1,}\s*[\/(]/.test(t))) found[i] = hm;
+    }
+  });
+  if (outOf != null && marksIdx !== -1 && found[marksIdx] == null) found[marksIdx] = outOf;   // "Marks | Out of 100"
+  return found;
+}
+
 /* ── 5. The whole job ─────────────────────────────────────────────────── */
 
 /**
  * @param file      multer file ({ buffer, originalname })
  * @param students  [{ _id, name }]  the class roster
  * @param max       the assessment's maximum mark
- * @returns { marks: Map(studentId → number|null), found: Set, zeroed: [name], noMark: [name],
+ * @returns { column: {max, ambiguous, ignored[]}|null, marks: Map(studentId → number|null), found: Set, zeroed: [name], noMark: [name],
  *            unmatched: [{ name, mark }], duplicates: [name], overMax: [{ name, mark }] }
  */
 async function parseMarksFile(file, students, max) {
@@ -243,21 +286,50 @@ async function parseMarksFile(file, students, max) {
   }
 
   const roster = students.map(s => ({ ...s, _tok: nameTokens(s.name) }));
-  const matches = [];            // { record, tokens, student, markCol } in file order
+  const matches = [];            // { record, tokens, student, ctx } in file order
   const unmatched = [];
-  let markCol = null;            // column of a "Marks" header, per table / sheet / page
+  const maximaSeen = new Set();  // every marks-column maximum found in headers
+  let ambiguous = false;
+  const freshCtx = () => ({ colMax: {}, markCol: null, ordinal: null, mismatch: false });
+  let ctx = freshCtx();          // per table / sheet / page
+
+  // Choose the column whose maximum equals this assessment's maximum.
+  const chooseColumn = (entries, grid) => {
+    entries.forEach(([, m]) => maximaSeen.add(m));
+    const same = entries.filter(([, m]) => m === max);
+    if (same.length) {
+      if (same.length > 1) ambiguous = true;
+      if (grid) ctx.markCol = same[0][0]; else ctx.ordinal = same[0][0];
+      ctx.mismatch = false;
+    } else {
+      ctx.markCol = null; ctx.ordinal = null; ctx.mismatch = true;
+    }
+  };
 
   records.forEach(r => {
-    if (r.break) { markCol = null; return; }
+    if (r.break) { ctx = freshCtx(); return; }
     const tokens = tokenize(r.text);
     const hit = bestStudentFor(tokens, roster);
 
-    if (hit) { matches.push({ record: r, tokens, student: hit.student, markCol }); return; }
+    if (hit) { matches.push({ record: r, tokens, student: hit.student, ctx: { ...ctx } }); return; }
 
-    // A header row ("No | Student | Marks | Out of 100") names its marks column.
-    if (r.cells.length > 1) {
-      const hdr = r.cells.findIndex(c => /^(marks?|score|scores|obtained|marks? obtained|points|result)(\s*\(.*\)|\s*\/.*|\s*out of.*)?$/i.test(c.trim()));
-      if (hdr !== -1) { markCol = hdr; return; }
+    // A header row that states the maximum of each marks column.
+    if (r.grid && r.cells.length > 1) {
+      const gm = gridMaxima(r.cells);
+      const entries = Object.entries(gm).map(([i, m]) => [Number(i), m]);
+      if (entries.length) {
+        ctx.colMax = { ...ctx.colMax, ...gm };
+        chooseColumn(Object.entries(ctx.colMax).map(([i, m]) => [Number(i), m]), true);
+        return;
+      }
+      // a plain "Marks" header just names its column
+      const hdr = r.cells.findIndex(c => MARKS_WORD.test(c.trim()));
+      if (hdr !== -1) { ctx.markCol = hdr; ctx.mismatch = false; return; }
+    }
+    // Free-text header line ("Names  M/F  100  10"): the order of its numbers is the order of the columns.
+    if (!r.grid && tokens.some(t => t.kind === 'word' && NAME_HEADER_WORDS.has(t.w))) {
+      const nums = tokens.filter(t => t.kind === 'num' && !t.pct && !looksLikeId(t));
+      if (nums.length) { chooseColumn(nums.map((t, i) => [i, t.v]), false); return; }
     }
 
     // Not one of ours — does it look like "some name + a mark"? Then report it.
@@ -276,10 +348,19 @@ async function parseMarksFile(file, students, max) {
     unmatched.push({ name: label.replace(/^\s*\d+[.)\s-]*/, '').trim(), mark: mk });
   });
 
+  // Students whose table has marks columns but none out of THIS assessment's maximum are not read.
+  const valid = matches.filter(m => !m.ctx.mismatch);
+  if (matches.length > 0 && valid.length === 0) {
+    const list = [...maximaSeen].sort((a, b) => b - a).map(m => `out of ${m}`).join(', ');
+    const err = new Error(`No marks column with a maximum of ${max} was found in this file — its marks columns are ${list}. Upload a file that has a column out of ${max}, or open the assessment that matches this file.`);
+    err.status = 400;
+    throw err;
+  }
+
   // A lone whole number in front of the name is either the row number (1, 2, 3 …)
   // or the mark itself (when the file lists the mark first). Decide from the whole file:
   // if those numbers simply count up from 1 they are row numbers.
-  const lone = matches.map(m => {
+  const lone = valid.map(m => {
     const first = m.tokens.findIndex(t => t.kind === 'word' && m.student._tok.some(st => sameWord(st, t.w)));
     const nums = m.tokens.map((t, i) => ({ t, i })).filter(({ t }) => t.kind === 'num' && !t.pct && !looksLikeId(t));
     const noneAfter = !nums.some(({ i }) => i > first);
@@ -291,10 +372,10 @@ async function parseMarksFile(file, students, max) {
   const found = new Map();       // studentId → { mark }
   const duplicates = [];
   const overMax = [];
-  matches.forEach(m => {
+  valid.forEach(m => {
     const id = String(m.student._id);
     if (found.has(id)) { duplicates.push(m.student.name); return; }   // first occurrence wins
-    found.set(id, { mark: pickMark(m.record, m.tokens, m.student, m.markCol, leadingIsRowNumber).value });
+    found.set(id, { mark: pickMark(m.record, m.tokens, m.student, m.ctx.markCol, leadingIsRowNumber, m.ctx.ordinal).value });
   });
 
   const marks = new Map();
@@ -308,7 +389,11 @@ async function parseMarksFile(file, students, max) {
     marks.set(String(s._id), f.mark);
   });
 
-  return { marks, matched: found.size, zeroed, noMark, unmatched, duplicates: [...new Set(duplicates)], overMax };
+  const otherMaxima = [...maximaSeen].filter(m => m !== max).sort((a, b) => b - a);
+  return {
+    marks, matched: found.size, zeroed, noMark, unmatched, duplicates: [...new Set(duplicates)], overMax,
+    column: maximaSeen.size ? { max, ambiguous, ignored: otherMaxima } : null,   // which marks column was read
+  };
 }
 
 module.exports = { parseMarksFile, fileToRecords, tokenize, nameTokens };

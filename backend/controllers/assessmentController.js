@@ -2261,6 +2261,7 @@ exports.teacherUploadMarks = async (req, res) => {
         noMark: parsed.noMark,        // listed but with no readable mark → recorded as 0
         unmatched: parsed.unmatched,  // names in the file that match nobody
         duplicates: parsed.duplicates,
+        column: parsed.column,        // which marks column was read (when the file has several)
       },
       students: resultStudents,
     });

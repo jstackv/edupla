@@ -19,7 +19,7 @@ const INK = 'var(--mm-ink)';
 const MUTED = 'var(--mm-muted)';
 const LINE = 'var(--mm-line)';
 
-const THEME_CSS = `
+export const MM_THEME_CSS = `
 .mm-root {
   --mm-ink: #18181b;  --mm-muted: #667085;  --mm-line: rgba(15,23,42,0.10);
   --mm-page: #f3f4f6; --mm-card-a: #ffffff; --mm-card-b: #fafafa;
@@ -208,7 +208,7 @@ export default function MarksReportModal({ summary, reportView, mode, setMode, s
     <div className="mm-root fixed inset-0 z-[1000] flex items-center justify-center p-3 sm:p-6"
       style={{ background: 'rgba(0,0,0,0.72)', backdropFilter: 'blur(4px)' }}
       onMouseDown={(e) => { if (e.target === e.currentTarget) onClose(); }}>
-      <style>{THEME_CSS}</style>
+      <style>{MM_THEME_CSS}</style>
       <div role="dialog" aria-modal="true" aria-label="Marks report"
         className="w-full max-w-6xl max-h-[94vh] flex flex-col rounded-3xl overflow-hidden"
         style={{ background: 'var(--mm-modal)', border: `1px solid ${LINE}`, boxShadow: 'var(--mm-modal-shadow)', color: INK }}>

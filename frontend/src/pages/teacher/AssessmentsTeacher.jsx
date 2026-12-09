@@ -36,9 +36,9 @@ import {
   Download, Upload, TrendingUp, Search, ArrowUp, ArrowDown,
   ArrowUpDown, Sparkles, Filter, X as XSmall, Eraser,
   BarChart3, CalendarDays, Inbox, Lock,
-  ArrowRight, Home, Layers,
+  ArrowRight, Home, Layers, FileSpreadsheet, Info,
 } from 'lucide-react';
-import MarksReportModal from '../../components/common/MarksReportModal';
+import MarksReportModal, { MM_THEME_CSS } from '../../components/common/MarksReportModal';
 
 /* ─────────── Constants ─────────── */
 const TERMS = ['Term 1', 'Term 2', 'Term 3'];
@@ -200,6 +200,10 @@ function AnimatedNumber({ value, duration = 700 }) {
 
 /* Signature element: circular "mastery ring" — used for per-row progress
    in the table and, larger, at the top of the marks modal.             */
+const nameInitials = (n) => (n || '?').split(/\s+/).filter(Boolean).slice(0, 2).map(w => w[0]).join('').toUpperCase();
+const MM_CARD = { background: 'linear-gradient(145deg, var(--mm-card-a), var(--mm-card-b))', border: '1px solid var(--mm-line)', boxShadow: 'var(--mm-card-shadow)' };
+const tintOf = (c, pct = 12) => `color-mix(in srgb, ${c} ${pct}%, transparent)`;
+
 function ProgressRing({ pct = 0, size = 34, stroke = 4, color, dark, showLabel = false }) {
   const clamped = Math.max(0, Math.min(100, pct));
   const r = (size - stroke) / 2;
@@ -1825,7 +1829,8 @@ export default function TeacherAssessments() {
           onClick={e => { if (e.target === e.currentTarget) setMarksModal(null); }}
           style={{ position: 'fixed', inset: 0, zIndex: 9999, background: 'rgba(8,11,20,0.7)', backdropFilter: 'blur(8px)', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 20, animation: 'fadeIn 0.18s ease' }}
         >
-          <div className="ta-card-enter" style={{ width: 720, maxWidth: '100%', maxHeight: '90vh', display: 'flex', flexDirection: 'column', borderRadius: 20, background: dark ? '#171717' : '#fff', border: `1px solid ${dark ? '#1e2535' : '#e5e7eb'}`, boxShadow: '0 32px 80px rgba(0,0,0,0.4)', overflow: 'hidden' }}>
+          <div className="mm-root ta-card-enter" style={{ width: 760, maxWidth: '100%', maxHeight: '90vh', display: 'flex', flexDirection: 'column', borderRadius: 28, background: 'var(--mm-modal)', color: 'var(--mm-ink)', border: '1px solid var(--mm-line)', boxShadow: 'var(--mm-modal-shadow)', overflow: 'hidden' }}>
+            <style>{MM_THEME_CSS}</style>
             {marksLoading ? (
               <div style={{ textAlign: 'center', padding: 60 }}>
                 <div style={{ width: 36, height: 36, border: `3px solid ${T.navy}`, borderTopColor: 'transparent', borderRadius: '50%', animation: 'spin 0.8s linear infinite', margin: '0 auto 12px' }} />
@@ -1836,18 +1841,18 @@ export default function TeacherAssessments() {
                 {/* ── Fixed top section: title/ring, bulk-entry, marking
                     progress. Stays in place while the roster below scrolls,
                     so you never lose track of who's still missing a mark. ── */}
-                <div style={{ flexShrink: 0, padding: '28px 28px 16px', borderBottom: `1px solid ${dark ? '#262626' : '#eef0f4'}`, boxShadow: dark ? '0 4px 14px rgba(0,0,0,0.25)' : '0 4px 14px rgba(15,23,42,0.04)', position: 'relative', zIndex: 2 }}>
+                <div style={{ flexShrink: 0, padding: '28px 28px 16px', borderBottom: '1px solid var(--mm-line)', background: 'var(--mm-page)', position: 'relative', zIndex: 2 }}>
                 <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', marginBottom: 16, gap: 14 }}>
                   <div style={{ display: 'flex', alignItems: 'center', gap: 14, flex: 1, minWidth: 0 }}>
                     {!marksLocked && (
                       <ProgressRing pct={markingProgress.pct} size={56} stroke={5} dark={dark} showLabel />
                     )}
                     <div style={{ minWidth: 0 }}>
-                      <h3 className="ta-display" style={{ margin: 0, fontSize: 17, fontWeight: 800, color: dark ? '#f1f5f9' : '#131313' }}>{marksModal.assessment?.title}</h3>
+                      <h3 className="ta-display" style={{ margin: 0, fontSize: 17, fontWeight: 800, color: 'var(--mm-ink)' }}>{marksModal.assessment?.title}</h3>
                       <div style={{ display: 'flex', gap: 12, marginTop: 6, flexWrap: 'wrap' }}>
-                        <span style={{ fontSize: 12, color: dark ? '#7b839a' : '#9ca3af' }}>Module: <strong style={{ color: dark ? '#e2e8f0' : '#404040' }}>{marksModal.assessment?.course_id?.name}</strong></span>
-                        <span style={{ fontSize: 12, color: dark ? '#7b839a' : '#9ca3af' }}>{marksModal.assessment?.term} · {marksModal.assessment?.academic_year}</span>
-                        <span style={{ fontSize: 12, color: dark ? '#7b839a' : '#9ca3af' }}>Max: <strong style={{ color: dark ? '#e2e8f0' : '#404040' }}>{marksModal.assessment?.max_marks}</strong></span>
+                        <span style={{ fontSize: 12, color: 'var(--mm-muted)' }}>Module: <strong style={{ color: 'var(--mm-ink)' }}>{marksModal.assessment?.course_id?.name}</strong></span>
+                        <span style={{ fontSize: 12, color: 'var(--mm-muted)' }}>{marksModal.assessment?.term} · {marksModal.assessment?.academic_year}</span>
+                        <span style={{ fontSize: 12, color: 'var(--mm-muted)' }}>Max: <strong style={{ color: 'var(--mm-ink)' }}>{marksModal.assessment?.max_marks}</strong></span>
                         <StatusBadge status={marksModal.submission?.status} />
                       </div>
                       {marksModal.submission?.review_note && (
@@ -1858,117 +1863,53 @@ export default function TeacherAssessments() {
                       )}
                     </div>
                   </div>
-                  <button className="ta-btn" onClick={() => setMarksModal(null)} style={{ border: 'none', background: dark ? '#262626' : '#f3f4f6', borderRadius: 8, width: 32, height: 32, cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
-                    <X size={16} color={dark ? '#94a3b8' : '#6b7280'} />
+                  <button className="ta-btn" onClick={() => setMarksModal(null)} style={{ border: '1px solid var(--mm-line)', background: 'var(--mm-soft2)', borderRadius: '50%', width: 38, height: 38, cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0, color: 'var(--mm-ink)' }}>
+                    <X size={16} />
                   </button>
                 </div>
 
-                {/* ── Excel template download / upload ── */}
+                {/* ── Bulk entry: download the template, or upload a marks list in any layout ── */}
                 {!marksLocked && (
-                  <div style={{
-                    display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap',
-                    marginBottom: 16, padding: '12px 14px', borderRadius: 12,
-                    background: dark
-                      ? `linear-gradient(135deg, ${T.teal}1a, ${T.violet}1a)`
-                      : `linear-gradient(135deg, ${T.teal}0f, ${T.violet}0f)`,
-                    border: `1px solid ${dark ? '#333333' : '#e5e7eb'}`,
-                  }}>
-                    <span style={{ fontSize: 11, fontWeight: 700, color: dark ? '#7b839a' : '#6b7280', whiteSpace: 'nowrap' }}>
-                      Bulk entry:
-                    </span>
-                    <button
-                      className="ta-btn"
-                      onClick={downloadTemplate}
-                      disabled={templateDownloading}
-                      style={{
-                        display: 'flex', alignItems: 'center', gap: 7, padding: '9px 16px', borderRadius: 10,
-                        border: 'none',
-                        background: templateDownloading
-                          ? (dark ? '#333333' : '#e5e7eb')
-                          : `linear-gradient(135deg, ${T.teal}, ${T.tealBright})`,
-                        color: templateDownloading ? (dark ? '#7b839a' : '#9ca3af') : '#fff',
-                        fontSize: 12.5, fontWeight: 700,
-                        cursor: templateDownloading ? 'default' : 'pointer',
-                        boxShadow: templateDownloading ? 'none' : `0 4px 14px ${T.teal}59`,
-                      }}
-                    >
-                      <Download size={14} /> {templateDownloading ? 'Preparing…' : 'Download Excel Template'}
-                    </button>
-                    <button
-                      className="ta-btn"
-                      onClick={() => fileInputRef.current?.click()}
-                      disabled={marksUploading}
-                      style={{
-                        display: 'flex', alignItems: 'center', gap: 7, padding: '9px 16px', borderRadius: 10,
-                        border: 'none',
-                        background: marksUploading
-                          ? (dark ? '#333333' : '#e5e7eb')
-                          : `linear-gradient(135deg, ${T.violet}, ${T.violetBright})`,
-                        color: marksUploading ? (dark ? '#7b839a' : '#9ca3af') : '#fff',
-                        fontSize: 12.5, fontWeight: 700,
-                        cursor: marksUploading ? 'default' : 'pointer',
-                        boxShadow: marksUploading ? 'none' : `0 4px 14px ${T.violet}59`,
-                      }}
-                    >
-                      <Upload size={14} /> {marksUploading ? 'Reading file…' : 'Upload Marks File'}
-                    </button>
-                    <input
-                      ref={fileInputRef}
-                      type="file"
-                      accept=".xlsx,.xls,.csv,.pdf,.docx,.doc"
-                      onChange={handleUploadFile}
-                      style={{ display: 'none' }}
-                    />
-                    <span style={{ fontSize: 11, color: dark ? '#7b839a' : '#9ca3af' }}>
-                      Upload any Excel, PDF or Word file with names and marks — any layout, any order. Students not found get 0; marks above the maximum stop the upload.
-                    </span>
-                  </div>
-                )}
-
-                {/* ── What the uploaded file contained ── */}
-                {uploadReport && uploadReport.summary && (() => {
-                  const sm = uploadReport.summary;
-                  const list = (arr, n = 8) => arr.slice(0, n).join(', ') + (arr.length > n ? ` and ${arr.length - n} more` : '');
-                  const row = (color, title, body) => (
-                    <div style={{ display: 'flex', gap: 9, alignItems: 'flex-start', padding: '8px 10px', borderRadius: 10, background: `${color}14`, border: `1px solid ${color}40` }}>
-                      <AlertTriangle size={14} style={{ color, flexShrink: 0, marginTop: 2 }} />
-                      <div style={{ fontSize: 12, lineHeight: 1.5, color: dark ? '#e2e8f0' : '#404040' }}>
-                        <strong style={{ color }}>{title}</strong> {body}
+                  <div style={{ marginBottom: 14, padding: '14px 16px', borderRadius: 20, ...MM_CARD }}>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
+                      <span style={{ width: 42, height: 42, borderRadius: 14, display: 'flex', alignItems: 'center', justifyContent: 'center', background: 'linear-gradient(135deg, #ea580c, #c2410c)', boxShadow: '0 10px 20px -10px #ea580c', color: '#fff', flexShrink: 0 }}>
+                        <FileSpreadsheet size={20} />
+                      </span>
+                      <div style={{ flex: 1, minWidth: 190 }}>
+                        <p style={{ margin: 0, fontSize: 14, fontWeight: 800, color: 'var(--mm-ink)' }}>Bulk entry</p>
+                        <p style={{ margin: '2px 0 0', fontSize: 11.5, lineHeight: 1.45, color: 'var(--mm-muted)' }}>
+                          Upload a marks list in any layout — names are matched automatically, in any order.
+                        </p>
                       </div>
-                    </div>
-                  );
-                  return (
-                    <div className="ta-slide-in" style={{ marginBottom: 14, padding: '12px 14px', borderRadius: 12, background: dark ? '#1f1f1f' : '#f9fafb', border: `1px solid ${dark ? '#333333' : '#e5e7eb'}` }}>
-                      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, marginBottom: 8 }}>
-                        <span style={{ display: 'flex', alignItems: 'center', gap: 7, fontSize: 12.5, fontWeight: 800, color: dark ? '#e2e8f0' : '#404040' }}>
-                          <CheckCircle2 size={14} style={{ color: T.teal }} />
-                          {sm.matched} of {sm.total} students found in “{uploadReport.fileName}”
-                        </span>
-                        <button className="ta-btn" onClick={() => setUploadReport(null)} aria-label="Dismiss"
-                          style={{ border: 'none', background: 'transparent', cursor: 'pointer', color: dark ? '#7b839a' : '#9ca3af', padding: 2 }}>
-                          <X size={14} />
+                      <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+                        <button className="ta-btn" onClick={downloadTemplate} disabled={templateDownloading}
+                          style={{ display: 'flex', alignItems: 'center', gap: 7, padding: '10px 15px', borderRadius: 14, background: 'var(--mm-soft2)', border: '1px solid var(--mm-line)', color: 'var(--mm-ink)', fontSize: 12.5, fontWeight: 700, cursor: templateDownloading ? 'default' : 'pointer', opacity: templateDownloading ? 0.6 : 1 }}>
+                          <Download size={14} /> {templateDownloading ? 'Preparing…' : 'Excel template'}
+                        </button>
+                        <button className="ta-btn" onClick={() => fileInputRef.current?.click()} disabled={marksUploading}
+                          style={{ display: 'flex', alignItems: 'center', gap: 7, padding: '10px 17px', borderRadius: 14, border: 'none', background: marksUploading ? 'var(--mm-track)' : 'linear-gradient(135deg, #ea580c, #c2410c)', color: marksUploading ? 'var(--mm-muted)' : '#fff', fontSize: 12.5, fontWeight: 800, cursor: marksUploading ? 'default' : 'pointer', boxShadow: marksUploading ? 'none' : '0 12px 24px -12px #ea580c' }}>
+                          <Upload size={14} /> {marksUploading ? 'Reading file…' : 'Upload marks file'}
                         </button>
                       </div>
-                      <div style={{ display: 'grid', gap: 7 }}>
-                        {sm.unmatched?.length > 0 && row('#f59e0b', `Names of ${list(sm.unmatched.map(u => u.name), 6)} not match`,
-                          'any student of this class — those rows were not uploaded. Check the spelling or add the student, then upload again.')}
-                        {sm.zeroed?.length > 0 && row('#ef4444', `${sm.zeroed.length} student${sm.zeroed.length === 1 ? '' : 's'} not found in the file — recorded as 0:`, list(sm.zeroed))}
-                        {sm.noMark?.length > 0 && row('#ef4444', 'No readable mark for', `${list(sm.noMark)} — recorded as 0.`)}
-                        {sm.duplicates?.length > 0 && row('#8b5cf6', 'Listed more than once (first mark used):', list(sm.duplicates))}
-                        {!sm.unmatched?.length && !sm.zeroed?.length && !sm.noMark?.length && !sm.duplicates?.length && (
-                          <span style={{ fontSize: 12, color: T.teal, fontWeight: 700 }}>Every student was found and their marks were filled in.</span>
-                        )}
-                      </div>
+                      <input ref={fileInputRef} type="file" accept=".xlsx,.xls,.csv,.pdf,.docx,.doc" onChange={handleUploadFile} style={{ display: 'none' }} />
                     </div>
-                  );
-                })()}
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap', marginTop: 11 }}>
+                      {['XLSX', 'XLS', 'CSV', 'PDF', 'DOCX'].map(t => (
+                        <span key={t} style={{ fontSize: 10, fontWeight: 800, padding: '3px 8px', borderRadius: 8, background: 'var(--mm-soft2)', color: 'var(--mm-muted)' }}>{t}</span>
+                      ))}
+                      <span style={{ fontSize: 11, color: 'var(--mm-muted)' }}>
+                        Not in the file → 0 · above the maximum → nothing uploaded · several columns → the one with the same maximum
+                      </span>
+                    </div>
+                  </div>
+                )}
 
                 {sortedByPerformance && (
                   <div className="ta-slide-in" style={{
                     display: 'inline-flex', alignItems: 'center', gap: 6, marginBottom: 12,
                     padding: '4px 10px', borderRadius: 999,
-                    fontSize: 11, fontWeight: 700, color: T.violet,
-                    background: `${T.violet}1a`, border: `1px solid ${T.violet}40`,
+                    fontSize: 11, fontWeight: 700, color: 'var(--mm-accent-text)',
+                    background: tintOf('#ea580c', 12), border: `1px solid ${tintOf('#ea580c', 30)}`,
                   }}>
                     <TrendingUp size={13} /> Sorted by performance (highest marks first) after upload
                   </div>
@@ -1976,47 +1917,35 @@ export default function TeacherAssessments() {
 
                 {/* ── Marking progress summary ── */}
                 {!marksLocked && (
-                  <div className={markingProgress.complete ? 'ta-mastery-badge' : ''} style={{
-                    marginBottom: 0, padding: '12px 14px', borderRadius: 12,
-                    background: markingProgress.complete ? `${T.gold}12` : (dark ? '#1f1f1f' : '#f9fafb'),
-                    border: `1px solid ${markingProgress.complete ? `${T.gold}55` : (dark ? '#333333' : '#e5e7eb')}`,
-                  }}>
-                    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: markingProgress.complete ? 0 : 8 }}>
-                      <span style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 12, fontWeight: 700, color: markingProgress.complete ? T.gold : (dark ? '#e2e8f0' : '#404040') }}>
-                        {markingProgress.complete ? <Sparkles size={13} className="ta-sparkle" /> : <Users size={13} />}
-                        {markingProgress.complete ? 'All students marked — ready to submit' : 'Marking Progress'}
+                  <div className={markingProgress.complete ? 'ta-mastery-badge' : ''} style={{ padding: '14px 16px', borderRadius: 20, ...MM_CARD, ...(markingProgress.complete ? { border: `1px solid ${tintOf('var(--mm-ok)', 45)}` } : {}) }}>
+                    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10, marginBottom: markingProgress.complete ? 0 : 10 }}>
+                      <span style={{ display: 'flex', alignItems: 'center', gap: 9, fontSize: 13, fontWeight: 800, color: markingProgress.complete ? 'var(--mm-ok)' : 'var(--mm-ink)' }}>
+                        <span style={{ width: 30, height: 30, borderRadius: 10, display: 'flex', alignItems: 'center', justifyContent: 'center', background: tintOf(markingProgress.complete ? 'var(--mm-ok)' : '#ea580c', 14), color: markingProgress.complete ? 'var(--mm-ok)' : '#ea580c' }}>
+                          {markingProgress.complete ? <Sparkles size={15} className="ta-sparkle" /> : <Users size={15} />}
+                        </span>
+                        {markingProgress.complete ? 'All students marked — ready to submit' : 'Marking progress'}
                       </span>
                       <span style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-                        <span className="ta-mono" style={{ fontSize: 12, fontWeight: 800, color: markingProgress.complete ? T.gold : (dark ? '#7b839a' : '#6b7280') }}>
+                        <span className="ta-mono" style={{ fontSize: 12.5, fontWeight: 800, color: markingProgress.complete ? 'var(--mm-ok)' : 'var(--mm-ink)' }}>
                           {markingProgress.markedCount}/{markingProgress.total} · {markingProgress.pct}%
                         </span>
-                        <button
-                          className="ta-btn"
-                          onClick={confirmClearAllMarks}
-                          disabled={markingProgress.markedCount === 0}
+                        <button className="ta-btn" onClick={confirmClearAllMarks} disabled={markingProgress.markedCount === 0}
                           title="Clear every mark entered for this assessment"
-                          style={{
-                            display: 'flex', alignItems: 'center', gap: 5, padding: '4px 10px', borderRadius: 7,
-                            border: `1px solid ${markingProgress.markedCount === 0 ? (dark ? '#232a3d' : '#e5e7eb') : 'rgba(239,68,68,0.35)'}`,
-                            background: markingProgress.markedCount === 0 ? 'transparent' : 'rgba(239,68,68,0.08)',
-                            color: markingProgress.markedCount === 0 ? (dark ? '#3a4258' : '#c1c7d2') : T.red,
-                            fontSize: 10.5, fontWeight: 700, cursor: markingProgress.markedCount === 0 ? 'not-allowed' : 'pointer',
-                          }}
-                        >
-                          <Eraser size={11} /> Clear All
+                          style={{ display: 'flex', alignItems: 'center', gap: 5, padding: '5px 11px', borderRadius: 10,
+                            border: `1px solid ${markingProgress.markedCount === 0 ? 'var(--mm-line)' : tintOf('var(--mm-bad)', 40)}`,
+                            background: markingProgress.markedCount === 0 ? 'transparent' : tintOf('var(--mm-bad)', 10),
+                            color: markingProgress.markedCount === 0 ? 'var(--mm-muted)' : 'var(--mm-bad)',
+                            fontSize: 11, fontWeight: 700, cursor: markingProgress.markedCount === 0 ? 'not-allowed' : 'pointer', opacity: markingProgress.markedCount === 0 ? 0.5 : 1 }}>
+                          <Eraser size={12} /> Clear all
                         </button>
                       </span>
                     </div>
                     {!markingProgress.complete && (
                       <>
-                        <div style={{ height: 8, borderRadius: 4, background: dark ? '#333333' : '#e5e7eb', overflow: 'hidden' }}>
-                          <div style={{
-                            height: '100%', width: markingProgress.pct + '%',
-                            background: `linear-gradient(90deg, ${T.navy}, ${T.blueBright})`,
-                            borderRadius: 4, transition: 'width 0.4s',
-                          }} />
+                        <div style={{ height: 9, borderRadius: 6, background: 'var(--mm-track)', overflow: 'hidden' }}>
+                          <div style={{ height: '100%', width: markingProgress.pct + '%', background: 'linear-gradient(90deg, #ea580c, #fb923c)', borderRadius: 6, transition: 'width 0.4s' }} />
                         </div>
-                        <div style={{ marginTop: 8, fontSize: 11, color: dark ? '#7b839a' : '#9ca3af' }}>
+                        <div style={{ marginTop: 9, fontSize: 11.5, color: 'var(--mm-muted)' }}>
                           {markingProgress.total - markingProgress.markedCount} student{markingProgress.total - markingProgress.markedCount === 1 ? '' : 's'} still need a mark before you can submit for review. You can still save your progress as a draft.
                         </div>
                       </>
@@ -2037,13 +1966,60 @@ export default function TeacherAssessments() {
                 {/* ── Scrollable middle section: only the roster scrolls.
                     Everything above (title, ring, bulk entry, progress)
                     and everything below (Save/Submit) stays fixed in view. ── */}
-                <div style={{ flex: 1, minHeight: 0, overflowY: 'auto', padding: '16px 28px' }}>
-                <div style={{ overflowX: 'auto', borderRadius: 12, border: `1px solid ${dark ? '#262626' : '#eef0f4'}` }}>
-                  <table style={{ width: '100%', borderCollapse: 'collapse' }}>
+                <div style={{ flex: 1, minHeight: 0, overflowY: 'auto', padding: '16px 28px', background: 'var(--mm-page)' }}>
+                {/* ── What the uploaded file contained ── */}
+                {uploadReport && uploadReport.summary && (() => {
+                  const sm = uploadReport.summary;
+                  const list = (arr, n = 8) => arr.slice(0, n).join(', ') + (arr.length > n ? ` and ${arr.length - n} more` : '');
+                  const row = (color, Icon, title, body) => (
+                    <div style={{ display: 'flex', gap: 10, alignItems: 'flex-start', padding: '9px 12px', borderRadius: 14, background: tintOf(color, 11), border: `1px solid ${tintOf(color, 30)}` }}>
+                      <Icon size={15} style={{ color, flexShrink: 0, marginTop: 2 }} />
+                      <div style={{ fontSize: 12, lineHeight: 1.5, color: 'var(--mm-ink)' }}>
+                        <strong style={{ color }}>{title}</strong> {body}
+                      </div>
+                    </div>
+                  );
+                  const allGood = !sm.unmatched?.length && !sm.zeroed?.length && !sm.noMark?.length && !sm.duplicates?.length;
+                  return (
+                    <div className="ta-slide-in" style={{ marginBottom: 14, padding: '14px 16px', borderRadius: 20, ...MM_CARD }}>
+                      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, marginBottom: 10 }}>
+                        <span style={{ display: 'flex', alignItems: 'center', gap: 9, fontSize: 13, fontWeight: 800, color: 'var(--mm-ink)', minWidth: 0 }}>
+                          <span style={{ width: 30, height: 30, borderRadius: 10, display: 'flex', alignItems: 'center', justifyContent: 'center', color: 'var(--mm-ok)', background: tintOf('var(--mm-ok)', 14), flexShrink: 0 }}><CheckCircle2 size={16} /></span>
+                          <span style={{ minWidth: 0 }}>
+                            <span style={{ display: 'block' }}>{sm.matched} of {sm.total} students found</span>
+                            <span style={{ display: 'block', fontSize: 11, fontWeight: 600, color: 'var(--mm-muted)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{uploadReport.fileName}</span>
+                          </span>
+                        </span>
+                        <button className="ta-btn" onClick={() => setUploadReport(null)} aria-label="Dismiss"
+                          style={{ border: '1px solid var(--mm-line)', background: 'var(--mm-soft2)', cursor: 'pointer', color: 'var(--mm-ink)', width: 28, height: 28, borderRadius: '50%', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
+                          <X size={13} />
+                        </button>
+                      </div>
+                      <div style={{ display: 'grid', gap: 8 }}>
+                        {sm.column && row('var(--mm-fa)', Info, `Marks column used: out of ${sm.column.max}.`,
+                          sm.column.ignored?.length
+                            ? `The file also has ${sm.column.ignored.length === 1 ? 'a column' : 'columns'} out of ${sm.column.ignored.join(', ')} — ignored, because this assessment is out of ${sm.column.max}.`
+                            : 'It matches this assessment.')}
+                        {sm.column?.ambiguous && row('var(--mm-warn)', AlertTriangle, 'Several columns are out of ' + sm.column.max + '.', 'The first one was used — check the marks below.')}
+                        {sm.unmatched?.length > 0 && row('var(--mm-warn)', AlertTriangle, `Names of ${list(sm.unmatched.map(u => u.name), 6)} not match`,
+                          'any student of this class — those rows were not uploaded. Check the spelling, then upload again.')}
+                        {sm.zeroed?.length > 0 && row('var(--mm-bad)', AlertCircle, `${sm.zeroed.length} student${sm.zeroed.length === 1 ? '' : 's'} not found in the file — recorded as 0:`, list(sm.zeroed))}
+                        {sm.noMark?.length > 0 && row('var(--mm-bad)', AlertCircle, 'No readable mark for', `${list(sm.noMark)} — recorded as 0.`)}
+                        {sm.duplicates?.length > 0 && row('var(--mm-ia)', Info, 'Listed more than once (first mark used):', list(sm.duplicates))}
+                        {allGood && !sm.column && (
+                          <span style={{ fontSize: 12, color: 'var(--mm-ok)', fontWeight: 700 }}>Every student was found and their marks were filled in.</span>
+                        )}
+                      </div>
+                    </div>
+                  );
+                })()}
+
+                <div style={{ overflowX: 'auto', borderRadius: 20, ...MM_CARD }}>
+                  <table style={{ width: '100%', borderCollapse: 'separate', borderSpacing: 0 }}>
                     <thead>
                       <tr>
-                        {['#', 'Student', 'Marks', `Out of ${marksModal.assessment?.max_marks}`, '%'].map(h => (
-                          <th key={h} style={{ padding: '9px 12px', background: dark ? '#1f1f1f' : '#f9fafb', color: dark ? '#7b839a' : '#6b7280', fontSize: 11, fontWeight: 700, textAlign: 'left', borderBottom: `1px solid ${dark ? '#262626' : '#e5e7eb'}`, position: 'sticky', top: 0 }}>{h}</th>
+                        {['#', 'Student', 'Marks', `Out of ${marksModal.assessment?.max_marks}`, 'Result'].map(h => (
+                          <th key={h} style={{ padding: '11px 14px', background: 'var(--mm-soft2)', color: 'var(--mm-muted)', fontSize: 10.5, fontWeight: 800, letterSpacing: '0.06em', textTransform: 'uppercase', textAlign: 'left', borderBottom: '1px solid var(--mm-line)', position: 'sticky', top: 0, zIndex: 1 }}>{h}</th>
                         ))}
                       </tr>
                     </thead>
@@ -2054,24 +2030,22 @@ export default function TeacherAssessments() {
                         const max = marksModal.assessment?.max_marks || 100;
                         const pct = num != null ? Math.min(Math.round((num / max) * 100), 100) : null;
                         const missing = raw === '' || raw == null;
+                        const over = num != null && num > max;
+                        const cell = { padding: '10px 14px', borderBottom: '1px solid var(--mm-line)' };
+                        const stat = pct == null ? 'var(--mm-muted)' : pct >= 70 ? 'var(--mm-ok)' : pct >= 50 ? 'var(--mm-warn)' : 'var(--mm-bad)';
                         return (
-                          <tr
-                            key={s.student_id}
-                            className="ta-row"
-                            style={{ background: i % 2 === 0 ? 'transparent' : (dark ? '#ffffff04' : '#fafafa'), borderBottom: `1px solid ${dark ? '#262626' : '#f1f5f9'}` }}
-                            onMouseEnter={e => { e.currentTarget.style.background = dark ? '#1f1f1f88' : '#f4f7ff'; }}
-                            onMouseLeave={e => { e.currentTarget.style.background = i % 2 === 0 ? 'transparent' : (dark ? '#ffffff04' : '#fafafa'); }}
-                          >
-                            <td style={{ padding: '9px 12px', fontSize: 12, color: dark ? '#7b839a' : '#9ca3af' }}>{i + 1}</td>
-                            <td style={{ padding: '9px 12px', fontSize: 13, fontWeight: 600, color: dark ? '#e2e8f0' : '#404040' }}>
-                              <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-                                {s.name}
+                          <tr key={s.student_id} className="mr-row ta-row">
+                            <td style={{ ...cell, fontSize: 12, fontWeight: 700, color: 'var(--mm-muted)', width: 40 }}>{i + 1}</td>
+                            <td style={{ ...cell }}>
+                              <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+                                <span style={{ width: 32, height: 32, borderRadius: '50%', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', fontSize: 11, fontWeight: 800, color: 'var(--mm-accent-text)', background: 'rgba(234,88,12,0.12)', flexShrink: 0 }}>{nameInitials(s.name)}</span>
+                                <span style={{ fontSize: 13, fontWeight: 700, color: 'var(--mm-ink)' }}>{s.name}</span>
                                 {!marksLocked && missing && (
-                                  <span style={{ fontSize: 9, fontWeight: 800, color: T.red, background: 'rgba(239,68,68,0.1)', border: '1px solid rgba(239,68,68,0.3)', padding: '1px 6px', borderRadius: 5 }}>Missing</span>
+                                  <span style={{ fontSize: 9.5, fontWeight: 800, color: 'var(--mm-bad)', background: tintOf('var(--mm-bad)', 12), border: `1px solid ${tintOf('var(--mm-bad)', 32)}`, padding: '2px 7px', borderRadius: 999 }}>Missing</span>
                                 )}
                               </div>
                             </td>
-                            <td style={{ padding: '9px 12px' }}>
+                            <td style={cell}>
                               <input
                                 className="ta-input-focus ta-mono"
                                 type="number"
@@ -2089,17 +2063,24 @@ export default function TeacherAssessments() {
                                   if (rounded !== v) setMarksData(prev => ({ ...prev, [s.student_id]: rounded }));
                                 }}
                                 style={{
-                                  width: 80, padding: '6px 10px', borderRadius: 8,
-                                  border: `1px solid ${num != null && num > max ? T.red : (missing && !marksLocked ? T.amber : (dark ? '#333333' : '#d1d5db'))}`,
-                                  background: marksLocked ? (dark ? '#0f0f0f' : '#f3f4f6') : (dark ? '#1f1f1f' : '#fff'),
-                                  color: dark ? '#e2e8f0' : '#131313', fontSize: 13, outline: 'none',
+                                  width: 88, padding: '7px 11px', borderRadius: 12,
+                                  border: `1.5px solid ${over ? 'var(--mm-bad)' : (missing && !marksLocked ? 'var(--mm-warn)' : 'var(--mm-line)')}`,
+                                  background: 'var(--mm-soft)',
+                                  color: 'var(--mm-ink)', fontSize: 13.5, fontWeight: 700, outline: 'none',
                                   opacity: marksLocked ? 0.6 : 1,
                                   transition: 'border-color 0.15s ease, box-shadow 0.15s ease',
                                 }}
                               />
                             </td>
-                            <td style={{ padding: '9px 12px', fontSize: 12, color: dark ? '#7b839a' : '#9ca3af' }}>{max}</td>
-                            <td className="ta-mono" style={{ padding: '9px 12px', fontSize: 13, fontWeight: 700, color: pctColor(pct) }}>{pct != null ? pct + '%' : '—'}</td>
+                            <td style={{ ...cell, fontSize: 12, color: 'var(--mm-muted)' }}>{max}</td>
+                            <td style={{ ...cell, minWidth: 130 }}>
+                              <div style={{ display: 'flex', alignItems: 'center', gap: 9 }}>
+                                <div style={{ flex: 1, height: 7, borderRadius: 4, background: 'var(--mm-track)', overflow: 'hidden', minWidth: 54 }}>
+                                  <div style={{ height: '100%', width: `${pct || 0}%`, background: stat, borderRadius: 4, transition: 'width 0.25s' }} />
+                                </div>
+                                <span className="ta-mono" style={{ fontSize: 12.5, fontWeight: 800, color: stat, width: 40, textAlign: 'right' }}>{pct != null ? pct + '%' : '—'}</span>
+                              </div>
+                            </td>
                           </tr>
                         );
                       })}
@@ -2111,12 +2092,14 @@ export default function TeacherAssessments() {
                 {/* ── Fixed bottom section: Save/Submit always reachable,
                     never pushed off-screen by a long roster. ── */}
                 {!marksLocked && (
-                  <div style={{ flexShrink: 0, display: 'flex', gap: 10, padding: '16px 28px 28px', borderTop: `1px solid ${dark ? '#262626' : '#eef0f4'}` }}>
-                    <button className="ta-btn" onClick={saveDraft} disabled={marksSaving} style={{ flex: 1, display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 7, padding: '11px', borderRadius: 10, border: `1px solid ${dark ? '#333333' : '#e5e7eb'}`, background: dark ? '#1f1f1f' : '#f9fafb', color: dark ? '#e2e8f0' : '#404040', fontSize: 13, fontWeight: 600, cursor: 'pointer' }}>
-                      <Save size={14} /> {marksSaving ? 'Saving…' : 'Save Draft'}
+                  <div style={{ flexShrink: 0, display: 'flex', gap: 10, padding: '16px 28px 24px', borderTop: '1px solid var(--mm-line)', background: 'var(--mm-page)' }}>
+                    <button className="ta-btn" onClick={saveDraft} disabled={marksSaving}
+                      style={{ flex: 1, display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8, padding: '12px', borderRadius: 16, border: '1px solid var(--mm-line)', background: 'var(--mm-soft2)', color: 'var(--mm-ink)', fontSize: 13, fontWeight: 700, cursor: 'pointer' }}>
+                      <Save size={15} /> {marksSaving ? 'Saving…' : 'Save draft'}
                     </button>
-                    <button className="ta-btn" onClick={submitMarks} disabled={marksSaving} style={{ flex: 2, display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 7, padding: '11px', borderRadius: 10, border: 'none', background: `linear-gradient(135deg, ${T.navy}, ${T.blueBright})`, color: '#fff', fontSize: 13, fontWeight: 700, cursor: 'pointer', boxShadow: `0 4px 14px ${T.navy}59` }}>
-                      <Send size={14} /> Submit for Review
+                    <button className="ta-btn" onClick={submitMarks} disabled={marksSaving}
+                      style={{ flex: 2, display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8, padding: '12px', borderRadius: 16, border: 'none', background: 'linear-gradient(135deg, #ea580c, #c2410c)', color: '#fff', fontSize: 13.5, fontWeight: 800, cursor: 'pointer', boxShadow: '0 14px 28px -14px #ea580c' }}>
+                      <Send size={15} /> Submit for review
                     </button>
                   </div>
                 )}
