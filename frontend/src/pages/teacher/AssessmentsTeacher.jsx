@@ -22,6 +22,7 @@
  *    instant state change for people who've asked for that.
  */
 
+import { createPortal } from 'react-dom';
 import { useState, useEffect, useCallback, useRef, useMemo } from 'react';
 import { useTheme } from '../../context/ThemeContext';
 import { useAuth } from '../../context/AuthContext';
@@ -364,9 +365,8 @@ export default function TeacherAssessments() {
   const [templateDownloading, setTemplateDownloading] = useState(false);
   const [marksUploading, setMarksUploading]           = useState(false);
   const [uploadReport, setUploadReport]               = useState(null);   // what the last marks file contained
+  const [bulkOpen, setBulkOpen]                       = useState(false);  // the Bulk entry window (opened from the marks header)
   const [sortedByPerformance, setSortedByPerformance] = useState(false);
-  const [bulkOpen, setBulkOpen] = useState(false);   // bulk-entry popup (opened from the marks-modal header)
-  useEffect(() => { if (!marksModal) setBulkOpen(false); }, [marksModal]);
   const fileInputRef = useRef(null);
 
   /* ── Confirm modal ── */
@@ -659,11 +659,20 @@ export default function TeacherAssessments() {
     });
   }
 
+  useEffect(() => {
+    if (!bulkOpen) return undefined;
+    const onKey = (e) => { if (e.key === 'Escape') { e.stopPropagation(); setBulkOpen(false); } };
+    document.addEventListener('keydown', onKey, true);
+    return () => document.removeEventListener('keydown', onKey, true);
+  }, [bulkOpen]);
+
   /* ── Open marks modal ── */
   async function openMarks(a) {
     setMarksLoading(true);
     setMarksModal(null);
     setSortedByPerformance(false);
+    setBulkOpen(false);
+    setUploadReport(null);
     try {
       const res = await api.get('/assessment/teacher/assessments/' + (a._id || a.id) + '/marks');
       const { assessment, students, submission } = res.data;
@@ -935,7 +944,9 @@ export default function TeacherAssessments() {
       // students): nothing was saved, so the on-screen table is left
       // untouched. Show exactly which rows caused the problem.
       const data = e2.response?.data;
-      const baseMessage = data?.message || 'Failed to upload marks';
+      const baseMessage = e2.response?.status === 413
+        ? 'This file is too large to upload (limit about 4 MB). Please compress it or upload a smaller file.'
+        : (data?.message || 'Failed to upload marks');
       if (data?.errors?.length > 0) {
         toast.error(
           `${baseMessage}\n${data.errors.slice(0, 5).join('\n')}${data.errors.length > 5 ? `\n…and ${data.errors.length - 5} more` : ''}`,
@@ -1831,7 +1842,7 @@ export default function TeacherAssessments() {
           onClick={e => { if (e.target === e.currentTarget) setMarksModal(null); }}
           style={{ position: 'fixed', inset: 0, zIndex: 9999, background: 'rgba(8,11,20,0.7)', backdropFilter: 'blur(8px)', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 20, animation: 'fadeIn 0.18s ease' }}
         >
-          <div className="mm-root ta-card-enter" style={{ width: 800, maxWidth: '100%', maxHeight: '94vh', height: '94vh', display: 'flex', flexDirection: 'column', borderRadius: 28, background: 'var(--mm-modal)', color: 'var(--mm-ink)', border: '1px solid var(--mm-line)', boxShadow: 'var(--mm-modal-shadow)', overflow: 'hidden' }}>
+          <div className="mm-root ta-card-enter" style={{ width: 760, maxWidth: '100%', maxHeight: '90vh', display: 'flex', flexDirection: 'column', borderRadius: 28, background: 'var(--mm-modal)', color: 'var(--mm-ink)', border: '1px solid var(--mm-line)', boxShadow: 'var(--mm-modal-shadow)', overflow: 'hidden' }}>
             <style>{MM_THEME_CSS}</style>
             {marksLoading ? (
               <div style={{ textAlign: 'center', padding: 60 }}>
@@ -1843,8 +1854,8 @@ export default function TeacherAssessments() {
                 {/* ── Fixed top section: title/ring, bulk-entry, marking
                     progress. Stays in place while the roster below scrolls,
                     so you never lose track of who's still missing a mark. ── */}
-                <div style={{ flexShrink: 0, padding: '18px 24px 12px', borderBottom: '1px solid var(--mm-line)', background: 'var(--mm-page)', position: 'relative', zIndex: 2 }}>
-                <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', marginBottom: marksLocked ? 10 : 12, gap: 14 }}>
+                <div style={{ flexShrink: 0, padding: '22px 28px 14px', borderBottom: '1px solid var(--mm-line)', background: 'var(--mm-page)', position: 'relative', zIndex: 2 }}>
+                <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', marginBottom: 16, gap: 14 }}>
                   <div style={{ display: 'flex', alignItems: 'center', gap: 14, flex: 1, minWidth: 0 }}>
                     {!marksLocked && (
                       <ProgressRing pct={markingProgress.pct} size={56} stroke={5} dark={dark} showLabel />
@@ -1865,55 +1876,46 @@ export default function TeacherAssessments() {
                       )}
                     </div>
                   </div>
-                  {!marksLocked && (
-                    <button className="ta-btn" onClick={() => setBulkOpen(true)} title="Upload a marks file or download the Excel template"
-                      style={{ position: 'relative', display: 'flex', alignItems: 'center', gap: 7, padding: '9px 14px', borderRadius: 14, border: 'none', background: 'linear-gradient(135deg, #ea580c, #c2410c)', color: '#fff', fontSize: 12.5, fontWeight: 800, cursor: 'pointer', flexShrink: 0, boxShadow: '0 10px 20px -12px #ea580c' }}>
-                      <FileSpreadsheet size={15} /> Bulk entry
-                      {uploadReport?.summary && (uploadReport.summary.unmatched?.length > 0 || uploadReport.summary.zeroed?.length > 0 || uploadReport.summary.noMark?.length > 0) && (
-                        <span style={{ position: 'absolute', top: -3, right: -3, width: 11, height: 11, borderRadius: '50%', background: '#facc15', border: '2px solid var(--mm-page)' }} />
-                      )}
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexShrink: 0 }}>
+                    {!marksLocked && (
+                      <button className="ta-btn" onClick={() => setBulkOpen(true)} title="Upload a marks file (Excel, PDF or Word)"
+                        style={{ position: 'relative', display: 'flex', alignItems: 'center', gap: 7, padding: '9px 14px', borderRadius: 14, border: 'none', background: 'linear-gradient(135deg, #ea580c, #c2410c)', color: '#fff', fontSize: 12.5, fontWeight: 800, cursor: 'pointer', boxShadow: '0 12px 22px -12px #ea580c' }}>
+                        <FileSpreadsheet size={15} /> Bulk entry
+                        {uploadReport?.summary && (uploadReport.summary.unmatched?.length > 0 || uploadReport.summary.zeroed?.length > 0 || uploadReport.summary.noMark?.length > 0) && (
+                          <span title="The last upload has notes to review" style={{ position: 'absolute', top: -4, right: -4, width: 12, height: 12, borderRadius: '50%', background: '#f59e0b', border: '2px solid var(--mm-page)' }} />
+                        )}
+                      </button>
+                    )}
+                    <button className="ta-btn" onClick={() => setMarksModal(null)} aria-label="Close" style={{ border: '1px solid var(--mm-line)', background: 'var(--mm-soft2)', borderRadius: '50%', width: 38, height: 38, cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0, color: 'var(--mm-ink)' }}>
+                      <X size={16} />
                     </button>
-                  )}
-                  <button className="ta-btn" onClick={() => setMarksModal(null)} style={{ border: '1px solid var(--mm-line)', background: 'var(--mm-soft2)', borderRadius: '50%', width: 38, height: 38, cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0, color: 'var(--mm-ink)' }}>
-                    <X size={16} />
-                  </button>
+                  </div>
                 </div>
 
-                {/* ── Marking progress summary ── */}
+                {/* ── Marking progress (one slim row, so the roster keeps the space) ── */}
                 {!marksLocked && (
-                  <div className={markingProgress.complete ? 'ta-mastery-badge' : ''} style={{ padding: '14px 16px', borderRadius: 20, ...MM_CARD, ...(markingProgress.complete ? { border: `1px solid ${tintOf('var(--mm-ok)', 45)}` } : {}) }}>
-                    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10, marginBottom: markingProgress.complete ? 0 : 10 }}>
-                      <span style={{ display: 'flex', alignItems: 'center', gap: 9, fontSize: 13, fontWeight: 800, color: markingProgress.complete ? 'var(--mm-ok)' : 'var(--mm-ink)' }}>
-                        <span style={{ width: 30, height: 30, borderRadius: 10, display: 'flex', alignItems: 'center', justifyContent: 'center', background: tintOf(markingProgress.complete ? 'var(--mm-ok)' : '#ea580c', 14), color: markingProgress.complete ? 'var(--mm-ok)' : '#ea580c' }}>
-                          {markingProgress.complete ? <Sparkles size={15} className="ta-sparkle" /> : <Users size={15} />}
-                        </span>
-                        {markingProgress.complete ? 'All students marked — ready to submit' : 'Marking progress'}
-                      </span>
-                      <span style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-                        <span className="ta-mono" style={{ fontSize: 12.5, fontWeight: 800, color: markingProgress.complete ? 'var(--mm-ok)' : 'var(--mm-ink)' }}>
-                          {markingProgress.markedCount}/{markingProgress.total} · {markingProgress.pct}%
-                        </span>
-                        <button className="ta-btn" onClick={confirmClearAllMarks} disabled={markingProgress.markedCount === 0}
-                          title="Clear every mark entered for this assessment"
-                          style={{ display: 'flex', alignItems: 'center', gap: 5, padding: '5px 11px', borderRadius: 10,
-                            border: `1px solid ${markingProgress.markedCount === 0 ? 'var(--mm-line)' : tintOf('var(--mm-bad)', 40)}`,
-                            background: markingProgress.markedCount === 0 ? 'transparent' : tintOf('var(--mm-bad)', 10),
-                            color: markingProgress.markedCount === 0 ? 'var(--mm-muted)' : 'var(--mm-bad)',
-                            fontSize: 11, fontWeight: 700, cursor: markingProgress.markedCount === 0 ? 'not-allowed' : 'pointer', opacity: markingProgress.markedCount === 0 ? 0.5 : 1 }}>
-                          <Eraser size={12} /> Clear all
-                        </button>
-                      </span>
+                  <div className={markingProgress.complete ? 'ta-mastery-badge' : ''}
+                    title={markingProgress.complete ? 'Every student has a mark' : `${markingProgress.total - markingProgress.markedCount} student(s) still need a mark before you can submit for review. You can still save a draft.`}
+                    style={{ display: 'flex', alignItems: 'center', gap: 12, padding: '9px 14px', borderRadius: 16, ...MM_CARD, ...(markingProgress.complete ? { border: `1px solid ${tintOf('var(--mm-ok)', 45)}` } : {}) }}>
+                    <span style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 12.5, fontWeight: 800, color: markingProgress.complete ? 'var(--mm-ok)' : 'var(--mm-ink)', whiteSpace: 'nowrap' }}>
+                      {markingProgress.complete ? <Sparkles size={14} className="ta-sparkle" /> : <Users size={14} style={{ color: '#ea580c' }} />}
+                      {markingProgress.complete ? 'All marked' : 'Progress'}
+                    </span>
+                    <div style={{ flex: 1, height: 8, borderRadius: 6, background: 'var(--mm-track)', overflow: 'hidden', minWidth: 40 }}>
+                      <div style={{ height: '100%', width: markingProgress.pct + '%', background: markingProgress.complete ? 'var(--mm-ok)' : 'linear-gradient(90deg, #ea580c, #fb923c)', borderRadius: 6, transition: 'width 0.4s' }} />
                     </div>
-                    {!markingProgress.complete && (
-                      <>
-                        <div style={{ height: 9, borderRadius: 6, background: 'var(--mm-track)', overflow: 'hidden' }}>
-                          <div style={{ height: '100%', width: markingProgress.pct + '%', background: 'linear-gradient(90deg, #ea580c, #fb923c)', borderRadius: 6, transition: 'width 0.4s' }} />
-                        </div>
-                        <div style={{ marginTop: 9, fontSize: 11.5, color: 'var(--mm-muted)' }}>
-                          {markingProgress.total - markingProgress.markedCount} student{markingProgress.total - markingProgress.markedCount === 1 ? '' : 's'} still need a mark before you can submit for review. You can still save your progress as a draft.
-                        </div>
-                      </>
-                    )}
+                    <span className="ta-mono" style={{ fontSize: 12, fontWeight: 800, color: markingProgress.complete ? 'var(--mm-ok)' : 'var(--mm-ink)', whiteSpace: 'nowrap' }}>
+                      {markingProgress.markedCount}/{markingProgress.total} · {markingProgress.pct}%
+                    </span>
+                    <button className="ta-btn" onClick={confirmClearAllMarks} disabled={markingProgress.markedCount === 0}
+                      title="Clear every mark entered for this assessment"
+                      style={{ display: 'flex', alignItems: 'center', gap: 5, padding: '5px 10px', borderRadius: 10,
+                        border: `1px solid ${markingProgress.markedCount === 0 ? 'var(--mm-line)' : tintOf('var(--mm-bad)', 40)}`,
+                        background: markingProgress.markedCount === 0 ? 'transparent' : tintOf('var(--mm-bad)', 10),
+                        color: markingProgress.markedCount === 0 ? 'var(--mm-muted)' : 'var(--mm-bad)',
+                        fontSize: 11, fontWeight: 700, cursor: markingProgress.markedCount === 0 ? 'not-allowed' : 'pointer', opacity: markingProgress.markedCount === 0 ? 0.5 : 1 }}>
+                      <Eraser size={12} /> Clear
+                    </button>
                   </div>
                 )}
 
@@ -1930,10 +1932,10 @@ export default function TeacherAssessments() {
                 {/* ── Scrollable middle section: only the roster scrolls.
                     Everything above (title, ring, bulk entry, progress)
                     and everything below (Save/Submit) stays fixed in view. ── */}
-                <div style={{ flex: 1, minHeight: 0, overflowY: 'auto', padding: '12px 24px', background: 'var(--mm-page)' }}>
+                <div style={{ flex: 1, minHeight: 0, overflowY: 'auto', padding: '16px 28px', background: 'var(--mm-page)' }}>
                 {sortedByPerformance && (
                   <div className="ta-slide-in" style={{
-                    display: 'inline-flex', alignItems: 'center', gap: 6, marginBottom: 10,
+                    display: 'inline-flex', alignItems: 'center', gap: 6, marginBottom: 12,
                     padding: '4px 10px', borderRadius: 999,
                     fontSize: 11, fontWeight: 700, color: 'var(--mm-accent-text)',
                     background: tintOf('#ea580c', 12), border: `1px solid ${tintOf('#ea580c', 30)}`,
@@ -2020,7 +2022,7 @@ export default function TeacherAssessments() {
                 {/* ── Fixed bottom section: Save/Submit always reachable,
                     never pushed off-screen by a long roster. ── */}
                 {!marksLocked && (
-                  <div style={{ flexShrink: 0, display: 'flex', gap: 10, padding: '12px 24px 16px', borderTop: '1px solid var(--mm-line)', background: 'var(--mm-page)' }}>
+                  <div style={{ flexShrink: 0, display: 'flex', gap: 10, padding: '16px 28px 24px', borderTop: '1px solid var(--mm-line)', background: 'var(--mm-page)' }}>
                     <button className="ta-btn" onClick={saveDraft} disabled={marksSaving}
                       style={{ flex: 1, display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8, padding: '12px', borderRadius: 16, border: '1px solid var(--mm-line)', background: 'var(--mm-soft2)', color: 'var(--mm-ink)', fontSize: 13, fontWeight: 700, cursor: 'pointer' }}>
                       <Save size={15} /> {marksSaving ? 'Saving…' : 'Save draft'}
@@ -2038,59 +2040,69 @@ export default function TeacherAssessments() {
       )}
 
       {/* ══════════════════════════════════════════════════════════
-          BULK ENTRY POPUP — opened from the marks modal's header button
+          BULK ENTRY — opened from the marks header so the roster keeps the room
       ══════════════════════════════════════════════════════════ */}
-      {bulkOpen && marksModal && !marksLocked && (
-        <div
-          onClick={e => { if (e.target === e.currentTarget) setBulkOpen(false); }}
-          style={{ position: 'fixed', inset: 0, zIndex: 10001, background: 'rgba(8,11,20,0.6)', backdropFilter: 'blur(6px)', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 20 }}
-        >
-          <div className="mm-root ta-card-enter" style={{ width: 640, maxWidth: '100%', maxHeight: '88vh', display: 'flex', flexDirection: 'column', borderRadius: 24, background: 'var(--mm-modal)', color: 'var(--mm-ink)', border: '1px solid var(--mm-line)', boxShadow: 'var(--mm-modal-shadow)', overflow: 'hidden' }}>
-            <style>{MM_THEME_CSS}</style>
-            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '16px 20px', borderBottom: '1px solid var(--mm-line)', background: 'var(--mm-page)' }}>
-              <span className="ta-display" style={{ fontSize: 15, fontWeight: 800 }}>Bulk entry · {marksModal.assessment?.title}</span>
-              <button className="ta-btn" onClick={() => setBulkOpen(false)} aria-label="Close bulk entry" style={{ border: '1px solid var(--mm-line)', background: 'var(--mm-soft2)', borderRadius: '50%', width: 34, height: 34, cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center', color: 'var(--mm-ink)' }}>
+      {marksModal && bulkOpen && !marksLocked && createPortal(
+        <div className="mm-root" onMouseDown={e => { if (e.target === e.currentTarget) setBulkOpen(false); }}
+          style={{ position: 'fixed', inset: 0, zIndex: 10050, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 16, background: 'rgba(0,0,0,0.62)', backdropFilter: 'blur(4px)' }}>
+          <style>{MM_THEME_CSS}</style>
+          <div role="dialog" aria-modal="true" aria-label="Bulk entry"
+            style={{ width: 600, maxWidth: '100%', maxHeight: '90vh', display: 'flex', flexDirection: 'column', borderRadius: 28, background: 'var(--mm-modal)', color: 'var(--mm-ink)', border: '1px solid var(--mm-line)', boxShadow: 'var(--mm-modal-shadow)', overflow: 'hidden' }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 12, padding: '20px 22px 14px', borderBottom: '1px solid var(--mm-line)', background: 'var(--mm-page)' }}>
+              <span style={{ width: 44, height: 44, borderRadius: 15, display: 'flex', alignItems: 'center', justifyContent: 'center', background: 'linear-gradient(135deg, #ea580c, #c2410c)', boxShadow: '0 10px 20px -10px #ea580c', color: '#fff', flexShrink: 0 }}>
+                <FileSpreadsheet size={21} />
+              </span>
+              <div style={{ flex: 1, minWidth: 0 }}>
+                <h3 className="ta-display" style={{ margin: 0, fontSize: 17, fontWeight: 800 }}>Bulk entry</h3>
+                <p style={{ margin: '2px 0 0', fontSize: 11.5, color: 'var(--mm-muted)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                  {marksModal.assessment?.title} · out of {marksModal.assessment?.max_marks}
+                </p>
+              </div>
+              <button className="ta-btn" onClick={() => setBulkOpen(false)} aria-label="Close bulk entry"
+                style={{ border: '1px solid var(--mm-line)', background: 'var(--mm-soft2)', borderRadius: '50%', width: 36, height: 36, cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center', color: 'var(--mm-ink)', flexShrink: 0 }}>
                 <X size={15} />
               </button>
             </div>
-            <div style={{ flex: 1, minHeight: 0, overflowY: 'auto', padding: 20, background: 'var(--mm-page)' }}>
-                {/* ── Bulk entry: download the template, or upload a marks list in any layout ── */}
-                {!marksLocked && (
-                  <div style={{ marginBottom: 14, padding: '16px 18px', borderRadius: 20, ...MM_CARD }}>
-                    <div style={{ display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
-                      <span style={{ width: 42, height: 42, borderRadius: 14, display: 'flex', alignItems: 'center', justifyContent: 'center', background: 'linear-gradient(135deg, #ea580c, #c2410c)', boxShadow: '0 10px 20px -10px #ea580c', color: '#fff', flexShrink: 0 }}>
-                        <FileSpreadsheet size={20} />
-                      </span>
-                      <div style={{ flex: 1, minWidth: 190 }}>
-                        <p style={{ margin: 0, fontSize: 14, fontWeight: 800, color: 'var(--mm-ink)' }}>Bulk entry</p>
-                        <p style={{ margin: '2px 0 0', fontSize: 11.5, lineHeight: 1.45, color: 'var(--mm-muted)' }}>
-                          Upload a marks list in any layout — names are matched automatically, in any order.
-                        </p>
-                      </div>
-                      <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-                        <button className="ta-btn" onClick={downloadTemplate} disabled={templateDownloading}
-                          style={{ display: 'flex', alignItems: 'center', gap: 7, padding: '10px 15px', borderRadius: 14, background: 'var(--mm-soft2)', border: '1px solid var(--mm-line)', color: 'var(--mm-ink)', fontSize: 12.5, fontWeight: 700, cursor: templateDownloading ? 'default' : 'pointer', opacity: templateDownloading ? 0.6 : 1 }}>
-                          <Download size={14} /> {templateDownloading ? 'Preparing…' : 'Excel template'}
-                        </button>
-                        <button className="ta-btn" onClick={() => fileInputRef.current?.click()} disabled={marksUploading}
-                          style={{ display: 'flex', alignItems: 'center', gap: 7, padding: '10px 17px', borderRadius: 14, border: 'none', background: marksUploading ? 'var(--mm-track)' : 'linear-gradient(135deg, #ea580c, #c2410c)', color: marksUploading ? 'var(--mm-muted)' : '#fff', fontSize: 12.5, fontWeight: 800, cursor: marksUploading ? 'default' : 'pointer', boxShadow: marksUploading ? 'none' : '0 12px 24px -12px #ea580c' }}>
-                          <Upload size={14} /> {marksUploading ? 'Reading file…' : 'Upload marks file'}
-                        </button>
-                      </div>
-                      <input ref={fileInputRef} type="file" accept=".xlsx,.xls,.csv,.pdf,.docx,.doc" onChange={handleUploadFile} style={{ display: 'none' }} />
-                    </div>
-                    <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap', marginTop: 11 }}>
-                      {['XLSX', 'XLS', 'CSV', 'PDF', 'DOCX'].map(t => (
-                        <span key={t} style={{ fontSize: 10, fontWeight: 800, padding: '3px 8px', borderRadius: 8, background: 'var(--mm-soft2)', color: 'var(--mm-muted)' }}>{t}</span>
-                      ))}
-                      <span style={{ fontSize: 11, color: 'var(--mm-muted)' }}>
-                        Not in the file → 0 · above the maximum → nothing uploaded · several columns → the one with the same maximum
-                      </span>
-                    </div>
-                  </div>
-                )}
 
-                {/* ── What the uploaded file contained ── */}
+            <div style={{ flex: 1, minHeight: 0, overflowY: 'auto', padding: '18px 22px', background: 'var(--mm-page)', display: 'grid', gap: 14, alignContent: 'start' }}>
+              <div style={{ padding: '16px', borderRadius: 20, ...MM_CARD }}>
+                <p style={{ margin: 0, fontSize: 12.5, lineHeight: 1.55, color: 'var(--mm-muted)' }}>
+                  Upload a marks list in <strong style={{ color: 'var(--mm-ink)' }}>any layout</strong> — Excel, PDF or Word. Names are matched automatically, in any order.
+                </p>
+                <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', marginTop: 14 }}>
+                  <button className="ta-btn" onClick={() => fileInputRef.current?.click()} disabled={marksUploading}
+                    style={{ flex: '1 1 220px', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8, padding: '13px 18px', borderRadius: 16, border: 'none', background: marksUploading ? 'var(--mm-track)' : 'linear-gradient(135deg, #ea580c, #c2410c)', color: marksUploading ? 'var(--mm-muted)' : '#fff', fontSize: 13.5, fontWeight: 800, cursor: marksUploading ? 'default' : 'pointer', boxShadow: marksUploading ? 'none' : '0 14px 26px -14px #ea580c' }}>
+                    <Upload size={16} /> {marksUploading ? 'Reading file…' : 'Upload marks file'}
+                  </button>
+                  <button className="ta-btn" onClick={downloadTemplate} disabled={templateDownloading}
+                    style={{ flex: '1 1 160px', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8, padding: '13px 16px', borderRadius: 16, background: 'var(--mm-soft2)', border: '1px solid var(--mm-line)', color: 'var(--mm-ink)', fontSize: 13, fontWeight: 700, cursor: templateDownloading ? 'default' : 'pointer', opacity: templateDownloading ? 0.6 : 1 }}>
+                    <Download size={15} /> {templateDownloading ? 'Preparing…' : 'Excel template'}
+                  </button>
+                  <input ref={fileInputRef} type="file" accept=".xlsx,.xls,.csv,.pdf,.docx,.doc" onChange={handleUploadFile} style={{ display: 'none' }} />
+                </div>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap', marginTop: 12 }}>
+                  {['XLSX', 'XLS', 'CSV', 'PDF', 'DOCX'].map(t => (
+                    <span key={t} style={{ fontSize: 10, fontWeight: 800, padding: '3px 8px', borderRadius: 8, background: 'var(--mm-soft2)', color: 'var(--mm-muted)' }}>{t}</span>
+                  ))}
+                  <span style={{ fontSize: 11, color: 'var(--mm-muted)' }}>· up to about 4 MB</span>
+                </div>
+              </div>
+
+              <div style={{ padding: '14px 16px', borderRadius: 20, ...MM_CARD, display: 'grid', gap: 9 }}>
+                <p style={{ margin: 0, fontSize: 10.5, fontWeight: 800, letterSpacing: '0.06em', textTransform: 'uppercase', color: 'var(--mm-muted)' }}>How it works</p>
+                {[
+                  ['Names are searched in the file, in any order, next to their marks.', 'var(--mm-ok)', CheckCircle2],
+                  ['A student not found in the file is recorded as 0.', 'var(--mm-bad)', AlertCircle],
+                  ['A name that matches nobody is reported — everyone else is still uploaded.', 'var(--mm-warn)', AlertTriangle],
+                  [`A mark above ${marksModal.assessment?.max_marks} stops the upload — nothing is saved.`, 'var(--mm-bad)', AlertCircle],
+                  ['With several marks columns, the one with the same maximum is used.', 'var(--mm-fa)', Info],
+                ].map(([text, color, Icon]) => (
+                  <div key={text} style={{ display: 'flex', gap: 9, alignItems: 'flex-start', fontSize: 12, lineHeight: 1.5, color: 'var(--mm-ink)' }}>
+                    <Icon size={14} style={{ color, flexShrink: 0, marginTop: 2 }} /> <span>{text}</span>
+                  </div>
+                ))}
+              </div>
+
                 {uploadReport && uploadReport.summary && (() => {
                   const sm = uploadReport.summary;
                   const list = (arr, n = 8) => arr.slice(0, n).join(', ') + (arr.length > n ? ` and ${arr.length - n} more` : '');
@@ -2104,7 +2116,7 @@ export default function TeacherAssessments() {
                   );
                   const allGood = !sm.unmatched?.length && !sm.zeroed?.length && !sm.noMark?.length && !sm.duplicates?.length;
                   return (
-                    <div className="ta-slide-in" style={{ marginBottom: 14, padding: '14px 16px', borderRadius: 20, ...MM_CARD }}>
+                    <div className="ta-slide-in" style={{ padding: '14px 16px', borderRadius: 20, ...MM_CARD }}>
                       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, marginBottom: 10 }}>
                         <span style={{ display: 'flex', alignItems: 'center', gap: 9, fontSize: 13, fontWeight: 800, color: 'var(--mm-ink)', minWidth: 0 }}>
                           <span style={{ width: 30, height: 30, borderRadius: 10, display: 'flex', alignItems: 'center', justifyContent: 'center', color: 'var(--mm-ok)', background: tintOf('var(--mm-ok)', 14), flexShrink: 0 }}><CheckCircle2 size={16} /></span>
@@ -2138,14 +2150,16 @@ export default function TeacherAssessments() {
                 })()}
 
             </div>
-            <div style={{ padding: '12px 20px 16px', borderTop: '1px solid var(--mm-line)', background: 'var(--mm-page)' }}>
+
+            <div style={{ padding: '14px 22px 20px', borderTop: '1px solid var(--mm-line)', background: 'var(--mm-page)' }}>
               <button className="ta-btn" onClick={() => setBulkOpen(false)}
-                style={{ width: '100%', padding: '11px', borderRadius: 14, border: '1px solid var(--mm-line)', background: 'var(--mm-soft2)', color: 'var(--mm-ink)', fontSize: 13, fontWeight: 700, cursor: 'pointer' }}>
-                Back to marks
+                style={{ width: '100%', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8, padding: '12px', borderRadius: 16, border: 'none', background: uploadReport ? 'linear-gradient(135deg, #ea580c, #c2410c)' : 'var(--mm-soft2)', color: uploadReport ? '#fff' : 'var(--mm-ink)', fontSize: 13.5, fontWeight: 800, cursor: 'pointer', boxShadow: uploadReport ? '0 14px 26px -14px #ea580c' : 'none' }}>
+                {uploadReport ? 'View the marks' : 'Close'}
               </button>
             </div>
           </div>
-        </div>
+        </div>,
+        document.body,
       )}
 
       <ConfirmModal

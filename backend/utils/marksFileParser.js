@@ -86,38 +86,25 @@ function pageLines(items) {
   });
 }
 
-// pdf.js loads its worker with eval("require")(path), which serverless bundlers (Vercel)
-// cannot trace, so the worker file is missing in production and every PDF "fails to open".
-// Requiring the worker statically (so it is bundled) and registering it on globalThis makes
-// pdf.js use it directly, with no dynamic require.
-let pdfjsLib = null;
+// pdf.js loads its worker with eval("require")(path) — invisible to the serverless bundler,
+// so on the live server that file is missing and EVERY PDF fails to open. Requiring the worker
+// here (a plain string literal the bundler can see) and handing it to pdf.js avoids the lookup.
 function loadPdfjs() {
-  if (pdfjsLib) return pdfjsLib;
-  pdfjsLib = require('pdfjs-dist/legacy/build/pdf.js');
-  try {
-    globalThis.pdfjsWorker = require('pdfjs-dist/legacy/build/pdf.worker.js');
-  } catch (e) {
-    console.error('[marksFileParser] could not preload the pdf.js worker:', e.message);
-  }
-  return pdfjsLib;
+  const pdfjs = require('pdfjs-dist/legacy/build/pdf.js');
+  if (!globalThis.pdfjsWorker) globalThis.pdfjsWorker = require('pdfjs-dist/legacy/build/pdf.worker.js');
+  return pdfjs;
 }
 
 async function pdfRecords(buffer) {
+  const pdfjs = loadPdfjs();
   let doc;
   try {
-    const pdfjs = loadPdfjs();
-    // copy into a plain Uint8Array (pdf.js rejects Node Buffers in some versions)
-    const data = new Uint8Array(buffer.buffer.slice(buffer.byteOffset, buffer.byteOffset + buffer.byteLength));
-    doc = await pdfjs.getDocument({ data, useSystemFonts: true, disableFontFace: true, isEvalSupported: false, verbosity: 0 }).promise;
+    doc = await pdfjs.getDocument({ data: new Uint8Array(buffer), useSystemFonts: true, disableFontFace: true, isEvalSupported: false, verbosity: 0 }).promise;
   } catch (e) {
-    console.error('[marksFileParser] PDF open failed:', e && e.name, e && e.message);
-    const err = new Error(
-      e && e.name === 'PasswordException'
-        ? 'This PDF is password-protected. Remove the password and upload it again.'
-        : e && e.name === 'InvalidPDFException'
-          ? 'This PDF is damaged or is not a valid PDF file.'
-          : 'This PDF could not be read. Please try again, or upload an Excel or Word file instead.'
-    );
+    console.error('PDF open failed:', e?.name, e?.message);
+    const err = new Error(e?.name === 'PasswordException'
+      ? 'This PDF is password-protected. Remove the password (or export it again) and upload it again.'
+      : 'This PDF could not be read. If it is a scanned picture or damaged, please upload an Excel or Word file instead.');
     err.status = 400;
     throw err;
   }
