@@ -86,13 +86,38 @@ function pageLines(items) {
   });
 }
 
+// pdf.js loads its worker with eval("require")(path), which serverless bundlers (Vercel)
+// cannot trace, so the worker file is missing in production and every PDF "fails to open".
+// Requiring the worker statically (so it is bundled) and registering it on globalThis makes
+// pdf.js use it directly, with no dynamic require.
+let pdfjsLib = null;
+function loadPdfjs() {
+  if (pdfjsLib) return pdfjsLib;
+  pdfjsLib = require('pdfjs-dist/legacy/build/pdf.js');
+  try {
+    globalThis.pdfjsWorker = require('pdfjs-dist/legacy/build/pdf.worker.js');
+  } catch (e) {
+    console.error('[marksFileParser] could not preload the pdf.js worker:', e.message);
+  }
+  return pdfjsLib;
+}
+
 async function pdfRecords(buffer) {
-  const pdfjs = require('pdfjs-dist/legacy/build/pdf.js');
   let doc;
   try {
-    doc = await pdfjs.getDocument({ data: new Uint8Array(buffer), useSystemFonts: true, disableFontFace: true, isEvalSupported: false }).promise;
-  } catch {
-    const err = new Error('This PDF could not be opened. It may be damaged or password-protected.');
+    const pdfjs = loadPdfjs();
+    // copy into a plain Uint8Array (pdf.js rejects Node Buffers in some versions)
+    const data = new Uint8Array(buffer.buffer.slice(buffer.byteOffset, buffer.byteOffset + buffer.byteLength));
+    doc = await pdfjs.getDocument({ data, useSystemFonts: true, disableFontFace: true, isEvalSupported: false, verbosity: 0 }).promise;
+  } catch (e) {
+    console.error('[marksFileParser] PDF open failed:', e && e.name, e && e.message);
+    const err = new Error(
+      e && e.name === 'PasswordException'
+        ? 'This PDF is password-protected. Remove the password and upload it again.'
+        : e && e.name === 'InvalidPDFException'
+          ? 'This PDF is damaged or is not a valid PDF file.'
+          : 'This PDF could not be read. Please try again, or upload an Excel or Word file instead.'
+    );
     err.status = 400;
     throw err;
   }
