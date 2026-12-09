@@ -9,12 +9,16 @@ import {
   CheckCircle2, PlayCircle, Loader2, Inbox, Award, Hourglass,
   Sparkles, ListChecks, BookOpen, TimerReset, Search, X,
   LayoutGrid, Rows3, ArrowUpDown, Flame, Target,
-  ChevronRight, Zap, Rocket, BarChart3,
+  ChevronRight, Zap, Rocket, BarChart3, Info,
 } from 'lucide-react';
 
 function fmtDate(d) {
   if (!d) return 'No expiry';
   return new Date(d).toLocaleString('en-US', { weekday: 'short', month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' });
+}
+
+function fmtTime(d) {
+  return new Date(d).toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit' });
 }
 
 function daysUntil(d) {
@@ -404,7 +408,7 @@ function CountdownShowcase({ target, locked, windowStart, windowEnd }) {
       <div className="flex items-center gap-2 mb-3 relative">
         {locked ? <CalendarClock className="w-4 h-4" style={{ color }} /> : <Hourglass className={`w-4 h-4 ${urgent ? 'assessment-timer-urgent' : ''}`} style={{ color }} />}
         <p className="text-xs font-bold uppercase tracking-wide" style={{ color }}>
-          {doneNow ? (locked ? 'Opening now…' : "Time's up") : locked ? 'Opens for starting in' : 'Time left to start / attempt'}
+          {doneNow ? (locked ? 'Opening now…' : 'Closed — you can no longer start') : locked ? 'You can start in' : 'Time left to START this assessment'}
         </p>
       </div>
 
@@ -423,9 +427,57 @@ function CountdownShowcase({ target, locked, windowStart, windowEnd }) {
             <div className="sa-window-fill" style={{ width: `${windowPct}%`, background: color }} />
           </div>
           <p className="text-xs mt-1.5" style={{ color: 'var(--text-secondary)' }}>
-            {fmtDate(windowStart)} → {fmtDate(windowEnd)}
+            Open period: {fmtDate(windowStart)} → {fmtDate(windowEnd)}
           </p>
         </div>
+      )}
+      {!doneNow && (
+        <p className="text-xs mt-3 relative font-semibold" style={{ color }}>
+          {locked
+            ? 'The Start button unlocks when this reaches zero.'
+            : 'This is NOT your exam time — it is how long you can still press “Start”.'}
+        </p>
+      )}
+    </div>
+  );
+}
+
+/* Plain-language explanation of the two different clocks, with a worked
+   example built from the real dates, so nobody mistakes the "time left to
+   start" countdown for the minutes they will have to answer. */
+function TimingExplainer({ data }) {
+  const mins = data.duration_minutes;
+  const closes = data.expires_at ? new Date(data.expires_at) : null;
+  const exampleStart = closes ? new Date(closes.getTime() - 5 * 60000) : null;
+  const exampleEnd = exampleStart ? new Date(exampleStart.getTime() + mins * 60000) : null;
+  return (
+    <div className="rounded-2xl p-4" style={{ border: '1px solid var(--card-border)', background: 'var(--card-bg, transparent)' }}>
+      <p className="flex items-center gap-2 text-sm font-bold mb-3" style={{ color: 'var(--text-primary)' }}>
+        <Info className="w-4 h-4" style={{ color: '#3b82f6' }} /> Two different clocks — please read
+      </p>
+      <div className="grid sm:grid-cols-2 gap-3">
+        <div className="rounded-xl p-3" style={{ background: 'rgba(245,158,11,0.10)', border: '1px solid rgba(245,158,11,0.28)' }}>
+          <p className="text-[11px] font-bold uppercase tracking-wide mb-1" style={{ color: '#f59e0b' }}>① Countdown above</p>
+          <p className="text-sm font-semibold mb-1" style={{ color: 'var(--text-primary)' }}>How long the assessment stays open</p>
+          <p className="text-xs" style={{ color: 'var(--text-secondary)' }}>
+            {data.available_from ? <>It opens at <strong>{fmtTime(data.available_from)}</strong> and </> : 'It '}
+            {closes ? <>closes at <strong>{fmtTime(closes)}</strong>. </> : 'has no closing time. '}
+            Press “Start” before it closes — after that you cannot begin.
+          </p>
+        </div>
+        <div className="rounded-xl p-3" style={{ background: 'rgba(16,185,129,0.10)', border: '1px solid rgba(16,185,129,0.28)' }}>
+          <p className="text-[11px] font-bold uppercase tracking-wide mb-1" style={{ color: '#10b981' }}>② Your exam time</p>
+          <p className="text-sm font-semibold mb-1" style={{ color: 'var(--text-primary)' }}>{mins} minutes to answer</p>
+          <p className="text-xs" style={{ color: 'var(--text-secondary)' }}>
+            This clock starts only when you press “Start”. You always get your full {mins} minutes, even if the countdown above runs out while you are answering.
+          </p>
+        </div>
+      </div>
+      {closes && (
+        <p className="text-xs mt-3" style={{ color: 'var(--text-secondary)' }}>
+          <strong style={{ color: 'var(--text-primary)' }}>Example:</strong> if you press Start at {fmtTime(exampleStart)}, you can answer until {fmtTime(exampleEnd)}.
+          If you wait until after {fmtTime(closes)}, the assessment is closed and you can't start it.
+        </p>
       )}
     </div>
   );
@@ -479,13 +531,15 @@ function InstructionsModal({ assessment, onClose, onStart, starting }) {
 
           {countdownTarget && <CountdownShowcase target={countdownTarget} locked={data.not_yet_available} windowStart={windowStart} windowEnd={data.expires_at} />}
 
+          {!data.expired && <TimingExplainer data={data} />}
+
           <div className="grid grid-cols-2 gap-3 text-sm">
-            <StatTile icon={Clock} color="#c2410c" value={`${data.duration_minutes} min`} label="Time limit" i={0} />
+            <StatTile icon={Clock} color="#c2410c" value={`${data.duration_minutes} min`} label="Your exam time (after you press Start)" i={0} />
             <StatTile icon={RotateCcw} color="#f59e0b" value={`${data.attempts_left} of ${data.max_attempts}`} label="Attempts left" i={1} />
             <StatTile icon={ListChecks} color="#10b981" value={`${data.question_count} questions`} label={`Total ${data.total_marks} pts`} i={2} />
-            <StatTile icon={CalendarClock} color="#ef4444" value={fmtDate(data.expires_at)} label="Available until" small i={3} />
+            <StatTile icon={CalendarClock} color="#ef4444" value={fmtDate(data.expires_at)} label="Last moment to start" small i={3} />
             {data.available_from && (
-              <StatTile icon={CalendarClock} color="#c2410c" value={fmtDate(data.available_from)} label="Opens for starting" small i={4} />
+              <StatTile icon={CalendarClock} color="#c2410c" value={fmtDate(data.available_from)} label="Opens for starting at" small i={4} />
             )}
           </div>
 
@@ -493,7 +547,7 @@ function InstructionsModal({ assessment, onClose, onStart, starting }) {
             <div className="sa-note sa-note-violet p-3.5 rounded-xl text-sm flex items-start gap-2.5">
               <CalendarClock className="w-4 h-4 flex-shrink-0 mt-0.5" style={{ color: '#c2410c' }} />
               <p style={{ color: 'var(--text-secondary)' }}>
-                This assessment isn't open yet. You'll be able to start it on <strong style={{ color: 'var(--text-primary)' }}>{fmtDate(data.available_from)}</strong> — once your {data.duration_minutes} minute window opens, it starts from that moment.
+                This assessment isn't open yet. You'll be able to start it on <strong style={{ color: 'var(--text-primary)' }}>{fmtDate(data.available_from)}</strong> — then you will have {data.duration_minutes} minutes to answer, counted from the moment you press Start.
               </p>
             </div>
           )}

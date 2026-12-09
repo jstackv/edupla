@@ -2945,6 +2945,7 @@ function buildResultPayload(assessment, attempt) {
     module_weight: moduleWeight,
     marks_on_mw: scaleScore(totalScore, maxMarks, moduleWeight),
     percentage,
+    passing_line: passingLineForCategory(category),
     decision: attempt.status === 'graded' ? computeDecision(percentage, category) : null,
   };
 }
@@ -4796,7 +4797,7 @@ exports.studentStartAttempt = async (req, res) => {
     // otherwise hit this endpoint directly.
     if (assessment.available_from && new Date() < new Date(assessment.available_from)) {
       return res.status(400).json({
-        message: `This assessment isn't open yet. It becomes available on ${new Date(assessment.available_from).toLocaleString('en-US', { weekday: 'short', month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })}.`,
+        message: `This assessment isn't open yet. It becomes available on ${new Date(assessment.available_from).toLocaleString('en-US', { timeZone: require('../utils/dateFormat').APP_TIMEZONE, weekday: 'short', month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })}.`,
       });
     }
 

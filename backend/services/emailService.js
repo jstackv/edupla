@@ -1,4 +1,5 @@
 const nodemailer = require('nodemailer');
+const { fmtDateTime, fmtDate } = require('../utils/dateFormat');
 const { parseLetter } = require('../utils/letterParser');
 
 // ── Transporter ────────────────────────────────────────────────────────────
@@ -398,18 +399,23 @@ function divider() {
   return `<div style="height:1px;background:${BRAND.rowDivider};margin:30px 0;"></div>`;
 }
 
-// Countdown pill for deadlines, colour-coded by urgency.
-function daysLeftPill(deadline) {
+// Countdown pill for deadlines, colour-coded by urgency. Uses hours/minutes when
+// less than a day remains (a 45-minute window must not read "1 day left").
+function daysLeftPill(deadline, { prefix = '' } = {}) {
   if (!deadline) return '';
   const diffMs = new Date(deadline).getTime() - Date.now();
+  const mins = Math.floor(diffMs / 60000);
+  const hours = Math.floor(mins / 60);
   const days = Math.ceil(diffMs / 86400000);
   let label, color, bg, border;
-  if (days < 0)        { label = 'Deadline passed'; color = BRAND.textMuted;   bg = BRAND.chipBg; border = BRAND.chipBorder; }
-  else if (days === 0) { label = 'Due today';        color = BRAND.dangerText; bg = BRAND.dangerBg; border = BRAND.dangerBorder; }
-  else if (days === 1) { label = '1 day left';       color = BRAND.dangerText; bg = BRAND.dangerBg; border = BRAND.dangerBorder; }
-  else if (days <= 3)  { label = `${days} days left`; color = BRAND.amber;     bg = '#fffbeb'; border = '#fde68a'; }
-  else                 { label = `${days} days left`; color = BRAND.successText; bg = BRAND.successBg; border = BRAND.successBorder; }
-  return `<span style="display:inline-block;margin-top:14px;padding:5px 14px;border-radius:999px;font-size:11px;font-weight:700;background:${bg};border:1px solid ${border};color:${color};">⏳ ${label}</span>`;
+  const urgent = () => { color = BRAND.dangerText; bg = BRAND.dangerBg; border = BRAND.dangerBorder; };
+  if (diffMs < 0)       { label = 'Deadline passed'; color = BRAND.textMuted; bg = BRAND.chipBg; border = BRAND.chipBorder; }
+  else if (mins < 60)   { label = `${Math.max(mins, 1)} min left`; urgent(); }
+  else if (hours < 24)  { label = `${hours}h ${mins % 60}m left`; urgent(); }
+  else if (days <= 1)   { label = '1 day left'; urgent(); }
+  else if (days <= 3)   { label = `${days} days left`; color = BRAND.amber; bg = '#fffbeb'; border = '#fde68a'; }
+  else                  { label = `${days} days left`; color = BRAND.successText; bg = BRAND.successBg; border = BRAND.successBorder; }
+  return `<span style="display:inline-block;margin-top:14px;padding:5px 14px;border-radius:999px;font-size:11px;font-weight:700;background:${bg};border:1px solid ${border};color:${color};">⏳ ${prefix}${label}</span>`;
 }
 
 // ── Safe send wrapper ──────────────────────────────────────────────────────
@@ -591,9 +597,7 @@ async function notifyPasswordReset({ to, name, role, newPassword, adminName }) {
 // ═══════════════════════════════════════════════════════════════════════════
 async function notifyAssignmentPosted({ studentEmails, teacherEmail, assignmentTitle, className, deadline, teacherName }) {
   if (!studentEmails?.length) return;
-  const deadlineStr = new Date(deadline).toLocaleString('en-US', {
-    weekday: 'long', year: 'numeric', month: 'long', day: 'numeric', hour: '2-digit', minute: '2-digit',
-  });
+  const deadlineStr = fmtDateTime(deadline);
 
   const body = `
     <p style="margin:0 0 20px;font-size:14px;color:${BRAND.textSecondary};">Your teacher has posted a new assignment.</p>
@@ -625,9 +629,7 @@ async function notifyAssignmentPosted({ studentEmails, teacherEmail, assignmentT
 // ═══════════════════════════════════════════════════════════════════════════
 async function notifyDeadlineExtended({ studentEmails, teacherEmail, assignmentTitle, className, oldDeadline, newDeadline, reason, teacherName }) {
   if (!studentEmails?.length) return;
-  const fmt = (d) => new Date(d).toLocaleString('en-US', {
-    weekday: 'long', year: 'numeric', month: 'long', day: 'numeric', hour: '2-digit', minute: '2-digit',
-  });
+  const fmt = (d) => fmtDateTime(d);
   const body = `
     <p style="margin:0 0 20px;font-size:14px;color:${BRAND.textSecondary};">Good news — your teacher has given you more time.</p>
     ${ticketCard({
@@ -657,9 +659,7 @@ async function notifyDeadlineExtended({ studentEmails, teacherEmail, assignmentT
 // ═══════════════════════════════════════════════════════════════════════════
 async function notifyAssignmentSubmitted({ teacherEmail, studentName, assignmentTitle, className, submittedAt }) {
   if (!teacherEmail) return;
-  const submittedStr = new Date(submittedAt || Date.now()).toLocaleString('en-US', {
-    weekday: 'long', year: 'numeric', month: 'long', day: 'numeric', hour: '2-digit', minute: '2-digit',
-  });
+  const submittedStr = fmtDateTime(submittedAt || Date.now());
 
   const body = `
     <p style="margin:0 0 20px;font-size:14px;color:${BRAND.textSecondary};">A student has submitted their work for review.</p>
@@ -725,7 +725,7 @@ function buildLetterHtml({ title, content, className, teacherName, announcementI
   const ink = BRAND.textPrimary, soft = BRAND.textSecondary, rule = BRAND.ticketBorder;
   const p = `margin:0 0 14px;font-family:${F};font-size:15px;line-height:1.75;color:${ink};`;
   const parsed = parseLetter(content);
-  const when = date.toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' });
+  const when = fmtDate(date, 'en-GB', { day: 'numeric', month: 'long', year: 'numeric' });
   const ref = `EDU/ANN/${String(announcementId || 'DRAFT').slice(-6).toUpperCase()}`;
   const subject = letterText(title) || escHtml(title);
   const recipient = className ? `Students of ${escHtml(className)}` : 'All students';
@@ -815,14 +815,10 @@ async function notifyAnnouncement({ studentEmails, teacherEmail, announcementTit
 async function notifyAssessmentShared({ studentEmails, teacherEmail, assessmentTitle, moduleName, className, teacherName, durationMinutes, maxAttempts, expiresAt, availableFrom }) {
   if (!studentEmails?.length) return;
   const expiresStr = expiresAt
-    ? new Date(expiresAt).toLocaleString('en-US', {
-        weekday: 'long', year: 'numeric', month: 'long', day: 'numeric', hour: '2-digit', minute: '2-digit',
-      })
+    ? fmtDateTime(expiresAt)
     : 'No expiry set';
   const availableFromStr = availableFrom && new Date(availableFrom) > new Date()
-    ? new Date(availableFrom).toLocaleString('en-US', {
-        weekday: 'long', year: 'numeric', month: 'long', day: 'numeric', hour: '2-digit', minute: '2-digit',
-      })
+    ? fmtDateTime(availableFrom)
     : null;
 
   const body = `
@@ -834,14 +830,17 @@ async function notifyAssessmentShared({ studentEmails, teacherEmail, assessmentT
       rows: [
         { label: 'Class', value: className || '—', icon: false },
         { label: 'Teacher', value: teacherName, icon: false },
-        { label: 'Duration', value: durationMinutes ? `${durationMinutes} minutes` : 'No time limit', icon: false },
+        { label: 'Time to complete once started', value: durationMinutes ? `${durationMinutes} minutes` : 'No time limit', icon: false },
         { label: 'Attempts allowed', value: String(maxAttempts || 1), icon: false },
-        availableFromStr ? { label: 'Starts', value: `<span style="color:${BRAND.amber};">${availableFromStr}</span>`, icon: false } : null,
-        { label: 'Available until', value: `<span style="color:${BRAND.dangerText};">${expiresStr}</span>`, icon: false },
+        availableFromStr ? { label: 'Opens for starting', value: `<span style="color:${BRAND.amber};">${availableFromStr}</span>`, icon: false } : null,
+        { label: 'Last moment to start', value: `<span style="color:${BRAND.dangerText};">${expiresStr}</span>`, icon: false },
       ],
     })}
-    ${expiresAt ? `<div style="margin:6px 0 0;">${daysLeftPill(expiresAt)}</div>` : ''}
+    ${expiresAt ? `<div style="margin:6px 0 0;">${daysLeftPill(expiresAt, { prefix: 'Time left to start: ' })}</div>` : ''}
     <div style="margin-top:18px;">
+      ${calloutBox({ label: 'How the timing works', text: durationMinutes && expiresAt ? `You can start this assessment any time while it is open, but no later than the “Last moment to start” above. Once you press Start you get your own ${durationMinutes} minutes to finish — even if the open period ends while you are working.` : 'You can start any time while the assessment is open. Once you start, your timer begins.', tone: 'accent' })}
+    </div>
+    <div style="margin-top:12px;">
       ${calloutBox({ label: 'Before you start', text: 'The assessment opens in full screen and submits automatically when time runs out or if you leave the exam screen. Make sure you\'re ready first.', tone: 'accent' })}
     </div>
     ${ctaBtn('Go to Assessments →', `${APP_URL()}/student/assessments`)}`;

@@ -309,7 +309,7 @@ const createAssignment = async (req, res) => {
         const teacher = await User.findById(req.session.user.id, 'name').lean();
         const label = TASK_LABEL[a.task_type] || 'assignment';
         const noteTitle = `New ${label === 'homework' ? 'Homework' : 'Assignment'}: ${title}`;
-        const noteMsg = `${teacher?.name || 'Your teacher'} posted new ${label} "${title}" in ${cls?.name || 'your class'}. Deadline: ${new Date(deadline).toLocaleDateString()}.`;
+        const noteMsg = `${teacher?.name || 'Your teacher'} posted new ${label} "${title}" in ${cls?.name || 'your class'}. Deadline: ${require('../utils/dateFormat').fmtDate(deadline, 'en-GB')}.`;
 
         let studentEmails;
         if (a.mode === 'discussion') {
@@ -736,7 +736,7 @@ const extendDeadline = async (req, res) => {
           getTeacherEmail(teacherId),
           getTaskAudienceIds(a),
         ]);
-        const when = next.toLocaleString('en-US', { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+        const when = next.toLocaleString('en-US', { timeZone: require('../utils/dateFormat').APP_TIMEZONE, weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
         const title = `Deadline extended: ${a.title}`;
         const message = `${teacher?.name || 'Your teacher'} extended the deadline for "${a.title}" to ${when}.${cleanReason ? ` Note: ${cleanReason}` : ''}`;
 
