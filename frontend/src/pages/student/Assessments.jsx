@@ -87,6 +87,14 @@ function fmtParts(d) {
     time: dt.toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit' }),
   };
 }
+function fmtRemaining(ms) {
+  const total = Math.max(0, Math.floor(ms / 1000));
+  const d = Math.floor(total / 86400), h = Math.floor((total % 86400) / 3600), m = Math.floor((total % 3600) / 60), sec = total % 60;
+  if (d) return `${d} d ${h} h ${pad2(m)} min`;
+  if (h) return `${h} h ${pad2(m)} min`;
+  if (m) return `${m} min ${pad2(sec)} s`;
+  return `${sec} s`;
+}
 function fmtSpan(ms) {
   const mins = Math.max(0, Math.round(ms / 60000));
   const d = Math.floor(mins / 1440), h = Math.floor((mins % 1440) / 60), m = mins % 60;
@@ -106,6 +114,11 @@ function WindowTimeline({ now, from, until, phase, syncing }) {
   const phaseLabel = syncing ? 'Opening now…' : phase === 'closed' ? 'Closed' : phase === 'open' ? 'Open now — you can start' : 'Not open yet';
   const A = from ? fmtParts(from) : null;
   const B = until ? fmtParts(until) : null;
+  // What the bubble under the marker says
+  const bubble = phase === 'closed' ? 'Closed'
+    : phase === 'before' ? (fromMs ? `Opens in ${fmtRemaining(fromMs - now)}` : '')
+    : untilMs ? `${fmtRemaining(untilMs - now)} left` : '';
+  const bubbleLeft = Math.min(84, Math.max(16, pct));
   const Cell = ({ title, part, align }) => (
     <div className={align === 'right' ? 'text-right' : ''}>
       <p className="text-[10px] font-extrabold uppercase tracking-wide" style={{ color: MUTED }}>{title}</p>
@@ -119,8 +132,11 @@ function WindowTimeline({ now, from, until, phase, syncing }) {
   );
   return (
     <section className="rounded-3xl p-4 sm:p-5" style={mmCardStyle}>
-      <div className="flex flex-wrap items-center justify-between gap-2 mb-4">
-        <h3 className="font-display font-extrabold text-base">Assessment availability</h3>
+      <div className="flex flex-wrap items-start justify-between gap-2 mb-4">
+        <div>
+          <h3 className="font-display font-extrabold text-base">Assessment availability</h3>
+          {fromMs && untilMs && <p className="text-xs mt-0.5" style={{ color: MUTED }}>Open for {fmtSpan(untilMs - fromMs)} in total</p>}
+        </div>
         <span className="inline-flex items-center gap-1.5 text-[11px] font-extrabold px-2.5 py-1 rounded-full" style={{ color: tone, background: tint(14) }}>
           {syncing
             ? <span className="w-3 h-3 rounded-full border-2 mm-spin" style={{ borderColor: 'currentColor', borderTopColor: 'transparent' }} />
@@ -137,10 +153,15 @@ function WindowTimeline({ now, from, until, phase, syncing }) {
             <div className="h-full rounded-full" style={{ width: `${pct}%`, background: phase === 'closed' ? 'var(--mm-muted)' : ACCENT_GRAD, transition: 'width 1s linear' }} />
             {phase !== 'closed' && <span className="absolute top-1/2 w-4 h-4 rounded-full -translate-y-1/2 -translate-x-1/2" style={{ left: `${pct}%`, background: '#fff', border: `3px solid ${ACCENT}` }} />}
           </div>
-          <div className="flex justify-between text-[11px] mt-1.5" style={{ color: MUTED }}>
-            <span>Opens</span>
-            <span className="font-bold">Open for {fmtSpan(untilMs - fromMs)} in total</span>
-            <span>Closes</span>
+          <div className="relative h-8 mt-1.5 text-[11px]" style={{ color: MUTED }}>
+            <span className="absolute left-0 top-0">Opens</span>
+            <span className="absolute right-0 top-0">Closes</span>
+            {bubble && (
+              <span className="absolute top-0 -translate-x-1/2 text-xs font-extrabold px-2.5 py-1 rounded-full whitespace-nowrap tabular-nums"
+                style={{ left: `${bubbleLeft}%`, background: 'var(--mm-soft2)', border: `1px solid ${LINE}`, color: INK }}>
+                {bubble}
+              </span>
+            )}
           </div>
         </div>
       )}
@@ -255,18 +276,18 @@ function InstructionsModal({ assessment, onClose, onStart, starting }) {
           <WindowTimeline now={now} from={data.available_from} until={data.expires_at} phase={phase} syncing={syncing} />
 
           {/* How long the student has once they press Start */}
-          <section className="rounded-3xl p-4 sm:p-5" style={{ background: 'rgba(16,185,129,0.10)', border: '1px solid rgba(16,185,129,0.28)' }}>
+          <section className="rounded-3xl p-4 sm:p-5" style={mmCardStyle}>
             <div className="flex items-start gap-3">
-              <span className="w-11 h-11 rounded-2xl flex items-center justify-center flex-shrink-0" style={{ background: 'rgba(16,185,129,0.18)', color: 'var(--mm-ok)' }}><Clock className="w-5 h-5" /></span>
+              <span className="w-11 h-11 rounded-2xl flex items-center justify-center flex-shrink-0" style={{ background: 'var(--mm-soft2)', color: ACCENT }}><Clock className="w-5 h-5" /></span>
               <div className="min-w-0">
-                <p className="text-[11px] font-extrabold uppercase tracking-wide" style={{ color: 'var(--mm-ok)' }}>Your exam time</p>
+                <p className="text-[10px] font-extrabold uppercase tracking-wide" style={{ color: MUTED }}>Your exam time</p>
                 <p className="font-display font-extrabold text-2xl leading-tight">{fmtSpan(durationMs)}</p>
                 <p className="text-xs mt-1 leading-relaxed" style={{ color: MUTED }}>
                   Your own timer starts only when you press Start, and you always get the full {fmtSpan(durationMs)} — even if the availability period above ends while you are answering.
                 </p>
                 {phase === 'open' && finishBy && (
                   <p className="text-sm font-bold mt-2.5">
-                    If you start now, you can answer until <span style={{ color: 'var(--mm-ok)' }}>{fmtTime(finishBy)}</span>.
+                    If you start now, you can answer until <span style={{ color: 'var(--mm-accent-text)' }}>{fmtTime(finishBy)}</span>.
                   </p>
                 )}
               </div>
