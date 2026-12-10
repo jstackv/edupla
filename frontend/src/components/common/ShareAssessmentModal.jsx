@@ -28,7 +28,8 @@
  */
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import Modal from './Modal';
+import Modal from './MMModal';
+import { MMBtn } from './marksTheme';
 import api from '../../utils/api';
 import toast from 'react-hot-toast';
 import { Send, Loader2, Clock, CalendarClock, CalendarPlus, RotateCcw, FileText, Plus, Minus } from 'lucide-react';
@@ -180,11 +181,10 @@ export default function ShareAssessmentModal({ assessment, onClose, onShared }) 
         </div>
 
         <div className="flex justify-end gap-2 pt-2">
-          <button onClick={onClose} className="btn-secondary">{t('shareAssessment.cancel')}</button>
-          <button onClick={handleShare} disabled={saving} className={`btn-primary assessment-cta flex items-center gap-2 ${!saving ? 'qm2-cta-ready' : ''}`}>
-            {saving ? <Loader2 className="w-4 h-4 animate-spin" /> : <Send className="w-4 h-4" />}
+          <MMBtn variant="soft" onClick={onClose} disabled={saving} className="!h-11 !px-5 !text-sm">{t('shareAssessment.cancel')}</MMBtn>
+          <MMBtn icon={Send} busy={saving} busyText={isReshare ? 'Updating…' : 'Sharing…'} onClick={handleShare} className="!h-11 !px-6 !text-sm">
             {isReshare ? t('shareAssessment.updateRenotify') : t('shareAssessment.shareAssessment')}
-          </button>
+          </MMBtn>
         </div>
       </div>
     </Modal>

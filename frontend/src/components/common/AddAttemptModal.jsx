@@ -31,7 +31,8 @@
  *     available_from omitted    -> students can start as soon as they have attempts left
  */
 import { useState, useEffect, useMemo } from 'react';
-import Modal from './Modal';
+import Modal from './MMModal';
+import { MMSkel, MMBtn } from './marksTheme';
 import api from '../../utils/api';
 import toast from 'react-hot-toast';
 import {
@@ -303,8 +304,8 @@ export default function AddAttemptModal({ assessment, onClose, onAdded }) {
           {target === 'selected' && (
             <div className="mt-3 card p-3 animate-scale-in" style={{ borderColor: 'var(--card-border)' }}>
               {loadingRoster ? (
-                <div className="flex items-center justify-center py-8">
-                  <Loader2 className="w-5 h-5 animate-spin" style={{ color: 'var(--text-secondary)' }} />
+                <div className="space-y-2 py-1" aria-busy="true" aria-label="Loading students">
+                  {[0, 1, 2, 3, 4].map(i => <MMSkel key={i} className="h-9 w-full" style={{ borderRadius: 12 }} />)}
                 </div>
               ) : rosterError ? (
                 <p className="text-sm text-center py-4" style={{ color: '#ef4444' }}>{rosterError}</p>
@@ -438,15 +439,11 @@ export default function AddAttemptModal({ assessment, onClose, onAdded }) {
         )}
 
         <div className="flex justify-end gap-2 pt-2">
-          <button onClick={onClose} className="btn-secondary">Cancel</button>
-          <button
-            onClick={handleAdd}
-            disabled={saving || (target === 'selected' && selectedCount === 0)}
-            className="btn-primary assessment-cta flex items-center gap-2"
-          >
-            {saving ? <Loader2 className="w-4 h-4 animate-spin" /> : <PlusCircle className="w-4 h-4" />}
+          <MMBtn variant="soft" onClick={onClose} disabled={saving} className="!h-11 !px-5 !text-sm">Cancel</MMBtn>
+          <MMBtn icon={PlusCircle} busy={saving} busyText="Adding…" onClick={handleAdd}
+            disabled={target === 'selected' && selectedCount === 0} className="!h-11 !px-6 !text-sm">
             Add Attempt{Number(additional) > 1 ? 's' : ''}{target === 'selected' && selectedCount > 0 ? ` (${selectedCount})` : ''}
-          </button>
+          </MMBtn>
         </div>
       </div>
     </Modal>

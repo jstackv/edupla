@@ -34,7 +34,7 @@ import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import api from '../../utils/api';
 import toast from 'react-hot-toast';
-import Modal from '../../components/common/Modal';
+import Modal from '../../components/common/MMModal';
 import ConfirmModal from '../../components/common/ConfirmModal';
 import QuizBuilderModal from '../../components/common/QuizBuilderModal';
 import ShareAssessmentModal from '../../components/common/ShareAssessmentModal';
@@ -42,6 +42,10 @@ import AddAttemptModal from '../../components/common/AddAttemptModal';
 import AssessmentAttemptsModal from '../../components/common/AssessmentAttemptsModal';
 import ResultsPickerModal from '../../components/common/ResultsPickerModal';
 import OverallResultsModal from '../../components/common/OverallResultsModal';
+import {
+  ACCENT, ACCENT_GRAD, INK, MUTED, LINE, MM_THEME_CSS, mmCardStyle, tint,
+  MMChart, MMResultCard, MMBtn, MMStat, MMTilesSkeleton, MMOverviewSkeleton, MMRowsSkeleton,
+} from '../../components/common/marksTheme';
 import {
   ClipboardCheck, School, BookOpen, ChevronRight, Plus, Loader2,
   ListChecks, Share2, BarChart3, Edit2, Trash2, ArrowLeft, Inbox,
@@ -60,42 +64,6 @@ function courseClasses(course) {
   return (Array.isArray(course.class_ids) && course.class_ids.length > 0)
     ? course.class_ids
     : (course.class_id ? [course.class_id] : []);
-}
-
-/* Glance-and-go summary strip above the assessment list — same pattern as
-   the student Assessments page's OverviewStrip, so the teacher-facing
-   screen reads with the same polish. */
-function AssessmentOverviewStrip({ assessments }) {
-  const total = assessments.length;
-  const shared = assessments.filter(a => a.is_shared).length;
-  const draft = total - shared;
-  const marked = assessments.reduce((s, a) => s + (a.marked_count || 0), 0);
-
-  if (total === 0) return null;
-
-  const items = [
-    { label: 'Assessments', value: total, color: '#c2410c', icon: ClipboardCheck },
-    { label: 'Shared', value: shared, color: '#10b981', icon: Share2 },
-    { label: 'Drafts', value: draft, color: '#9ca3af', icon: FileEdit },
-    { label: 'Marks recorded', value: marked, color: '#f59e0b', icon: Award },
-  ];
-
-  return (
-    <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 mb-6 assessment-stagger">
-      {items.map((it, i) => (
-        <div key={it.label} style={{ '--i': i }} className="card assessment-card p-3.5 flex items-center gap-3 relative overflow-hidden">
-          <div className="pointer-events-none absolute top-0 right-0 w-16 h-16" style={{ background: `radial-gradient(circle at top right, ${it.color}20 0%, transparent 70%)` }} />
-          <div className="w-9 h-9 rounded-xl flex items-center justify-center flex-shrink-0" style={{ background: `${it.color}1f` }}>
-            <it.icon className="w-4.5 h-4.5" style={{ color: it.color }} />
-          </div>
-          <div className="min-w-0">
-            <p className="text-lg font-bold leading-none" style={{ color: 'var(--text-primary)', fontVariantNumeric: 'tabular-nums' }}>{it.value}</p>
-            <p className="text-xs truncate" style={{ color: 'var(--text-secondary)' }}>{it.label}</p>
-          </div>
-        </div>
-      ))}
-    </div>
-  );
 }
 
 /* ── helpers ─────────────────────────────────────────────────────── */
@@ -203,82 +171,63 @@ function AssessmentCard({ a, i, onQuestions, onShare, onAddAttempt, onEdit, onDe
   };
   useEffect(() => () => clearTimeout(closeTimer.current), []);
 
-  return (
-    <div
-      ref={cardRef}
-      style={{ '--i': i, borderColor: `color-mix(in srgb, ${statusColor} 18%, var(--card-border))` }}
-      className="card assessment-card p-4 flex flex-col gap-3 relative"
-      onMouseEnter={openTooltip}
-      onMouseLeave={scheduleClose}
-    >
-      <div
-        className="pointer-events-none absolute top-0 right-0 w-24 h-24 rounded-2xl"
-        style={{ background: `radial-gradient(circle at top right, ${statusColor}18 0%, transparent 70%)` }}
-      />
+  const subPct = a.is_shared && a.student_count > 0 ? Math.round((submittedCount / a.student_count) * 100) : null;
+  const chip = (Icon, text, color, props = {}) => (
+    <span {...props} className={`inline-flex items-center gap-1.5 text-[11px] font-bold px-2.5 py-1 rounded-full whitespace-nowrap ${props.onClick ? 'cursor-pointer hover:brightness-110' : ''}`}
+      style={{ background: 'var(--mm-soft)', border: `1px solid ${LINE}`, color: color || MUTED }}>
+      <Icon className="w-3.5 h-3.5" /> {text}
+    </span>
+  );
 
-      <div className="flex items-start justify-between gap-2 relative flex-wrap">
-        <div className="min-w-0">
+  return (
+    <div ref={cardRef} className="mm-rise rounded-3xl p-4 sm:p-5 flex flex-col gap-4 relative" style={{ ...mmCardStyle, animationDelay: `${Math.min(i, 8) * 40}ms` }}
+      onMouseEnter={openTooltip} onMouseLeave={scheduleClose}>
+      <div className="flex items-start gap-3 flex-wrap sm:flex-nowrap">
+        <span className="w-12 h-12 rounded-2xl flex items-center justify-center flex-shrink-0" style={{ background: tint(14), color: a.is_shared ? 'var(--mm-ok)' : MUTED }}>
+          <ClipboardCheck className="w-6 h-6" />
+        </span>
+        <div className="min-w-0 flex-1">
           <div className="flex items-center gap-2 flex-wrap">
-            <p className="font-semibold" style={{ color: 'var(--text-primary)' }}>{a.title}</p>
-            <span className={`badge text-xs ${a.is_shared ? 'assessment-badge-live' : ''}`} style={{ background: a.is_shared ? 'rgba(16,185,129,0.12)' : 'rgba(156,163,175,0.15)', color: statusColor }}>
-              {a.is_shared ? 'Shared' : 'Draft'}
+            <p className="font-display font-extrabold text-base sm:text-lg leading-snug">{a.title}</p>
+            <span className="inline-flex items-center gap-1.5 text-[11px] font-extrabold px-2.5 py-1 rounded-full"
+              style={{ background: a.is_shared ? 'rgba(16,185,129,0.14)' : 'var(--mm-soft2)', color: a.is_shared ? 'var(--mm-ok)' : MUTED }}>
+              <span className="w-1.5 h-1.5 rounded-full" style={{ background: 'currentColor' }} />{a.is_shared ? 'Shared' : 'Draft'}
             </span>
           </div>
-          <p className="text-xs mt-0.5" style={{ color: 'var(--text-secondary)' }}>{a.term} · {a.academic_year}</p>
+          <p className="text-xs mt-1" style={{ color: MUTED }}>{a.term} · {a.academic_year}</p>
+          <div className="flex items-center gap-2 flex-wrap mt-3">
+            {chip(Scale, hasQuestions ? `${a.max_marks} / ${a.course_id?.total_marks || 100} MW` : `Awaiting questions (MW ${a.course_id?.total_marks || 100})`)}
+            {a.is_shared && chip(Users, `${a.max_attempts} attempt${a.max_attempts > 1 ? 's' : ''}`)}
+            {a.student_count > 0 && chip(Award, `${a.marked_count}/${a.student_count} marked`, a.marked_count === a.student_count ? 'var(--mm-ok)' : undefined)}
+          </div>
         </div>
 
-        <div className="flex items-center gap-2 flex-wrap text-xs relative">
-          <span className="assessment-stat-badge" style={{ '--stat-color': '#c2410c' }}>
-            <Scale className="w-3.5 h-3.5" />
-            {hasQuestions ? `${a.max_marks} / ${a.course_id?.total_marks || 100} MW` : `Awaiting questions (MW ${a.course_id?.total_marks || 100})`}
-          </span>
-          {a.is_shared && (
-            <span className="assessment-stat-badge" style={{ '--stat-color': '#c2410c' }}>
-              <Users className="w-3.5 h-3.5" /> {a.max_attempts} attempt{a.max_attempts > 1 ? 's' : ''}
+        {subPct != null && (
+          <button type="button" onClick={() => submittedCount > 0 && onViewResults?.(a)} disabled={submittedCount === 0}
+            className="w-full sm:w-52 flex-shrink-0 text-left rounded-2xl p-3 transition hover:brightness-110 disabled:cursor-default"
+            style={{ background: 'var(--mm-soft)', border: `1px solid ${LINE}` }} title={submittedCount > 0 ? 'Open results' : 'No submissions yet'}>
+            <span className="flex items-baseline justify-between">
+              <span className="font-display font-extrabold text-2xl leading-none tabular-nums">{submittedCount}<span className="text-xs font-bold" style={{ color: MUTED }}> / {a.student_count}</span></span>
+              <span className="text-xs font-extrabold" style={{ color: 'var(--mm-accent-text)' }}>{subPct}%</span>
             </span>
-          )}
-          {a.is_shared && a.student_count > 0 && (
-            <span
-              className={`assessment-stat-badge ${submittedCount > 0 ? 'assessment-stat-badge-interactive assessment-stat-badge-active' : ''}`}
-              style={{ '--stat-color': '#10b981' }}
-              onClick={() => submittedCount > 0 && onViewResults?.(a)}
-              role={submittedCount > 0 ? 'button' : undefined}
-              tabIndex={submittedCount > 0 ? 0 : undefined}
-            >
-              <ClipboardCheck className="w-3.5 h-3.5" /> {submittedCount}/{a.student_count} submissions
+            <span className="block h-2 rounded-full mt-2" style={{ background: 'var(--mm-track)' }}>
+              <span className="block h-full rounded-full" style={{ width: `${subPct}%`, background: ACCENT_GRAD, transition: 'width .6s' }} />
             </span>
-          )}
-          {a.student_count > 0 && (
-            <span className="assessment-stat-badge" style={{ '--stat-color': '#f59e0b' }}>
-              <Award className="w-3.5 h-3.5" /> {a.marked_count}/{a.student_count} marked
-            </span>
-          )}
-        </div>
-      </div>
-
-      <div className="flex flex-wrap gap-2 relative">
-        <button onClick={() => onQuestions(a)} className="btn-secondary text-xs flex items-center gap-1.5"><ListChecks className="w-3.5 h-3.5" /> Questions</button>
-        <button onClick={() => onShare(a)} className="btn-secondary text-xs flex items-center gap-1.5"><Share2 className="w-3.5 h-3.5" /> {a.is_shared ? 'Update Sharing' : 'Share'}</button>
-        {a.is_shared && <button onClick={() => onAddAttempt(a)} className="btn-secondary text-xs flex items-center gap-1.5"><PlusCircle className="w-3.5 h-3.5" /> Add Attempt</button>}
-        {a.is_shared && (
-          <button
-            onClick={() => onUnshare(a)}
-            title="Unshare to edit questions — voids current student submissions"
-            className="text-xs flex items-center gap-1.5 px-3 py-1.5 rounded-lg transition-all duration-150 hover:bg-amber-500/10"
-            style={{ border: '1px solid rgba(245,158,11,0.35)', background: 'rgba(245,158,11,0.08)', color: '#d97706' }}
-          >
-            <Undo2 className="w-3.5 h-3.5" /> Unshare
+            <span className="block text-[11px] mt-1.5" style={{ color: MUTED }}>submissions</span>
           </button>
         )}
-        <button
-          onClick={() => onEdit(a)}
-          title={a.is_shared ? 'Unshare to edit type/term/year/title' : 'Edit'}
-          className="btn-secondary text-xs flex items-center gap-1.5"
-          style={a.is_shared ? { opacity: 0.55, cursor: 'not-allowed' } : undefined}
-        >
-          {a.is_shared ? <Lock className="w-3.5 h-3.5" /> : <Edit2 className="w-3.5 h-3.5" />} Edit
-        </button>
-        <button onClick={() => onDelete(a)} className="text-xs flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-lg text-red-500 transition-all duration-150 hover:bg-red-500/10 w-full min-[480px]:w-auto min-[480px]:ml-auto" style={{ border: '1px solid rgba(239,68,68,0.3)', background: 'rgba(239,68,68,0.07)' }}><Trash2 className="w-3.5 h-3.5" /> Delete</button>
+      </div>
+
+      <div className="flex flex-wrap gap-2 pt-3" style={{ borderTop: `1px solid ${LINE}` }}>
+        <MMBtn variant="soft" icon={ListChecks} onClick={() => onQuestions(a)}>Questions</MMBtn>
+        <MMBtn variant="soft" icon={Share2} onClick={() => onShare(a)}>{a.is_shared ? 'Update Sharing' : 'Share'}</MMBtn>
+        {a.is_shared && <MMBtn variant="soft" icon={PlusCircle} onClick={() => onAddAttempt(a)}>Add Attempt</MMBtn>}
+        {a.is_shared && submittedCount > 0 && <MMBtn variant="primary" icon={BarChart3} onClick={() => onViewResults?.(a)}>Results</MMBtn>}
+        {a.is_shared && (
+          <MMBtn variant="soft" icon={Undo2} onClick={() => onUnshare(a)} title="Unshare to edit questions — voids current student submissions" style={{ color: 'var(--mm-warn)' }}>Unshare</MMBtn>
+        )}
+        <MMBtn variant="soft" icon={a.is_shared ? Lock : Edit2} onClick={() => onEdit(a)} title={a.is_shared ? 'Unshare to edit type/term/year/title' : 'Edit'} style={a.is_shared ? { opacity: 0.55 } : undefined}>Edit</MMBtn>
+        <MMBtn variant="danger" icon={Trash2} onClick={() => onDelete(a)} className="sm:ml-auto">Delete</MMBtn>
       </div>
 
       {showSubmitters && canToast && (
@@ -356,25 +305,25 @@ function AssessmentFormModal({ course, cls, editing, existingAssessments, active
         </p>
 
         <div>
-          <label className="text-xs font-semibold mb-1.5 block" style={{ color: 'var(--text-secondary)' }}>Assessment type</label>
+          <label className="text-xs font-extrabold uppercase tracking-wide mb-2 block" style={{ color: 'var(--text-secondary)' }}>Assessment type</label>
           <div className="grid grid-cols-1 gap-2">
             {ASSESSMENT_TYPES.map(t => {
               const selected = type === t.key;
               return (
-                <button key={t.key} type="button" onClick={() => setType(t.key)}
-                  className={`qm-option-card text-left px-3 py-2.5 rounded-xl border-2 text-sm font-medium flex items-center gap-3 ${selected ? 'qm-option-card-selected' : ''}`}
+                <button key={t.key} type="button" onClick={() => setType(t.key)} aria-pressed={selected}
+                  className="mm-opt text-left px-4 py-3 rounded-2xl text-sm font-bold flex items-center gap-3"
                   style={{
-                    '--qm-t-color': t.color,
-                    borderColor: selected ? t.color : 'var(--card-border)',
-                    background: selected ? `color-mix(in srgb, ${t.color} 10%, var(--card-bg))` : 'transparent',
-                    color: 'var(--text-primary)',
+                    border: `1.5px solid ${selected ? 'rgba(234,88,12,0.65)' : 'var(--mm-line)'}`,
+                    background: selected ? 'rgba(234,88,12,0.10)' : 'var(--mm-soft)',
+                    boxShadow: selected ? '0 10px 24px -16px rgba(234,88,12,0.7)' : 'none',
+                    color: 'var(--mm-ink)',
                   }}>
-                  <span className="qm2-type-icon w-8 h-8 rounded-lg flex items-center justify-center flex-shrink-0"
-                    style={{ background: `color-mix(in srgb, ${t.color} 16%, transparent)`, color: t.color }}>
+                  <span className="w-9 h-9 rounded-xl flex items-center justify-center flex-shrink-0"
+                    style={selected ? { background: ACCENT_GRAD, color: '#fff' } : { background: 'var(--mm-soft2)', color: 'var(--mm-muted)' }}>
                     <t.icon className="w-4 h-4" />
                   </span>
                   <span className="flex-1">{t.label}</span>
-                  {selected && <CheckCircle2 className="qm-check-pop w-4.5 h-4.5 flex-shrink-0" style={{ color: t.color }} />}
+                  {selected && <CheckCircle2 className="w-5 h-5 flex-shrink-0" style={{ color: ACCENT }} />}
                 </button>
               );
             })}
@@ -425,11 +374,10 @@ function AssessmentFormModal({ course, cls, editing, existingAssessments, active
           )}
         </div>
         <div className="flex justify-end gap-2 pt-2">
-          <button onClick={onClose} className="btn-secondary">Cancel</button>
-          <button onClick={handleSave} disabled={saving} className={`btn-primary assessment-cta flex items-center gap-2 ${!saving ? 'qm2-cta-ready' : ''}`}>
-            {saving ? <Loader2 className="w-4 h-4 animate-spin" /> : <Plus className="w-4 h-4" />}
+          <MMBtn variant="soft" onClick={onClose} disabled={saving} className="!h-11 !px-5 !text-sm">Cancel</MMBtn>
+          <MMBtn icon={editing ? CheckCircle2 : Plus} busy={saving} busyText={editing ? 'Saving…' : 'Creating…'} onClick={handleSave} className="!h-11 !px-6 !text-sm">
             {editing ? 'Save Changes' : 'Create Assessment'}
-          </button>
+          </MMBtn>
         </div>
       </div>
     </Modal>
@@ -572,86 +520,99 @@ export default function AssessmentsOnline() {
     });
   };
 
+  const [activeChartId, setActiveChartId] = useState(null);
+  const overview = useMemo(() => {
+    const shared = assessments.filter(x => x.is_shared);
+    const studentSlots = shared.reduce((sum, x) => sum + (x.student_count || 0), 0);
+    const marked = assessments.reduce((sum, x) => sum + (x.marked_count || 0), 0);
+    return {
+      total: assessments.length, shared: shared.length, drafts: assessments.length - shared.length, marked, studentSlots,
+      markedPct: studentSlots > 0 ? Math.min(100, Math.round((marked / studentSlots) * 100)) : null,
+      chartRows: shared.filter(x => x.student_count > 0).map(x => ({
+        id: x.id, title: x.title, pct: Math.round(((x.submitted_count || 0) / x.student_count) * 100), marks: x.submitted_count || 0, max_marks: x.student_count,
+      })),
+    };
+  }, [assessments]);
+
   const step = !selectedClass ? 'classes' : !selectedCourse ? 'modules' : 'assessments';
 
   return (
-    <div className="p-4 sm:p-6 max-w-5xl mx-auto">
-      <div className="flex items-center gap-3 mb-2">
-        <div className="w-10 h-10 rounded-xl flex items-center justify-center bg-orange-100 dark:bg-orange-900/40 flex-shrink-0">
-          <ClipboardCheck className="w-5 h-5 text-orange-600 dark:text-orange-400 assessment-icon-float" />
-        </div>
+    <div className="mm-root rounded-[2rem] p-3 sm:p-5 mm-page" style={{ background: 'var(--mm-page)', color: INK }}>
+      <style>{MM_THEME_CSS}</style>
+
+      {/* Header */}
+      <header className="flex items-center gap-3 px-1 pt-1 mb-4">
+        <span className="w-11 h-11 rounded-2xl flex items-center justify-center text-white flex-shrink-0" style={{ background: ACCENT_GRAD }}><ClipboardCheck className="w-5 h-5" /></span>
         <div className="min-w-0 flex-1">
-          <h1 className="font-display text-xl font-bold" style={{ color: 'var(--text-primary)' }}>Assessments</h1>
-          <p className="text-sm" style={{ color: 'var(--text-secondary)' }}>Build and share online assessments students attempt digitally</p>
+          <h1 className="font-display font-extrabold text-2xl sm:text-3xl leading-tight">Assessments</h1>
+          <p className="text-sm" style={{ color: MUTED }}>Build and share online assessments students attempt digitally</p>
         </div>
-        <div
-          title="Set by your School Manager — you can't change this"
-          className="hidden sm:flex items-center gap-1.5 text-xs font-bold px-3 py-1.5 rounded-lg flex-shrink-0"
-          style={{ color: '#c2410c', background: 'rgba(194, 65, 12,0.1)', border: '1px solid rgba(194, 65, 12,0.25)' }}
-        >
+        <span title="Set by your School Manager — you can't change this"
+          className="hidden sm:inline-flex items-center gap-1.5 text-xs font-extrabold px-3.5 py-2 rounded-full flex-shrink-0"
+          style={{ color: 'var(--mm-accent-text)', background: 'rgba(234,88,12,0.10)', border: '1px solid rgba(234,88,12,0.25)' }}>
           <CalendarRange className="w-3.5 h-3.5" /> {activeYear?.name || '—'}
-        </div>
-      </div>
+        </span>
+      </header>
 
       {/* Breadcrumb */}
-      <div className="flex items-center gap-1.5 text-sm mb-6 flex-wrap">
-        <button onClick={() => { setSelectedClass(null); setSelectedCourse(null); }}
-          className="font-semibold transition-colors duration-150" style={{ color: selectedClass ? 'var(--text-secondary)' : '#c2410c' }}>Classes</button>
-        {selectedClass && (
-          <>
-            <ChevronRight className="w-3.5 h-3.5" style={{ color: 'var(--text-secondary)' }} />
-            <button onClick={() => setSelectedCourse(null)} className="font-semibold transition-colors duration-150" style={{ color: selectedCourse ? 'var(--text-secondary)' : '#c2410c' }}>{selectedClass.name}</button>
-          </>
-        )}
-        {selectedCourse && (
-          <>
-            <ChevronRight className="w-3.5 h-3.5" style={{ color: 'var(--text-secondary)' }} />
-            <span className="font-semibold" style={{ color: '#c2410c' }}>{selectedCourse.name}</span>
-          </>
-        )}
-      </div>
+      <nav aria-label="Breadcrumb" className="flex items-center gap-2 mb-5 flex-wrap">
+        {[
+          { label: 'Classes', icon: School, on: !selectedClass, go: () => { setSelectedClass(null); setSelectedCourse(null); } },
+          selectedClass && { label: selectedClass.name, icon: BookOpen, on: !selectedCourse, go: () => setSelectedCourse(null) },
+          selectedCourse && { label: selectedCourse.name, icon: ListChecks, on: true, go: null },
+        ].filter(Boolean).map((c, idx) => (
+          <span key={idx} className="inline-flex items-center gap-2">
+            {idx > 0 && <ChevronRight className="w-3.5 h-3.5" style={{ color: MUTED }} />}
+            <button type="button" onClick={c.go || undefined} disabled={!c.go}
+              className="inline-flex items-center gap-2 px-3.5 h-9 rounded-full text-sm font-bold transition-colors"
+              style={c.on ? { background: ACCENT, color: '#fff', boxShadow: '0 12px 24px -12px #ea580c' } : { background: 'var(--mm-soft)', color: 'var(--mm-nav)', border: `1px solid ${LINE}` }}>
+              <c.icon className="w-4 h-4" /> <span className="max-w-[16rem] truncate">{c.label}</span>
+            </button>
+          </span>
+        ))}
+      </nav>
 
       {loadingCourses ? (
-        <div className="flex items-center justify-center py-16"><Loader2 className="w-6 h-6 animate-spin" style={{ color: 'var(--text-secondary)' }} /></div>
+        <MMTilesSkeleton count={6} />
       ) : step === 'classes' ? (
         classes.length === 0 ? (
-          <div className="card p-6 sm:p-10 text-center">
-            <Inbox className="w-10 h-10 mx-auto mb-3" style={{ color: 'var(--text-secondary)' }} />
-            <p style={{ color: 'var(--text-secondary)' }}>No classes assigned to you yet — ask an admin to assign a module to one of your classes first.</p>
+          <div className="rounded-3xl py-16 px-6 text-center" style={mmCardStyle}>
+            <Inbox className="w-10 h-10 mx-auto mb-3" style={{ color: 'var(--mm-accent-text)' }} />
+            <p className="font-extrabold text-lg">No classes yet</p>
+            <p className="text-sm mt-1" style={{ color: MUTED }}>Ask an admin to assign a module to one of your classes first.</p>
           </div>
         ) : (
-          <div className="grid gap-3 sm:grid-cols-2 md:grid-cols-3 assessment-stagger">
+          <div className="grid gap-3 sm:grid-cols-2 md:grid-cols-3">
             {classes.map((cl, i) => (
-              <button key={cl._id} style={{ '--i': i }} onClick={() => setSelectedClass(cl)} className="card assessment-tile p-5 text-left">
-                <School className="w-6 h-6 mb-2 text-orange-500 assessment-tile-icon" />
-                <p className="font-semibold" style={{ color: 'var(--text-primary)' }}>{cl.name}</p>
-                <p className="text-xs mt-1 flex items-center gap-1" style={{ color: 'var(--text-secondary)' }}>
-                  View modules <ChevronRight className="w-3.5 h-3.5" />
-                </p>
+              <button key={cl._id} onClick={() => setSelectedClass(cl)} className="mm-lift mm-rise rounded-3xl p-5 text-left"
+                style={{ ...mmCardStyle, animationDelay: `${Math.min(i, 8) * 40}ms` }}>
+                <span className="w-11 h-11 rounded-2xl flex items-center justify-center mb-4" style={{ background: tint(14), color: ACCENT }}><School className="w-5 h-5" /></span>
+                <p className="font-display font-extrabold text-base">{cl.name}</p>
+                <p className="text-xs mt-1 inline-flex items-center gap-1" style={{ color: MUTED }}>View modules <ChevronRight className="w-3.5 h-3.5" /></p>
               </button>
             ))}
           </div>
         )
       ) : step === 'modules' ? (
         <>
-          <button onClick={() => setSelectedClass(null)} className="text-sm font-semibold flex items-center gap-1 mb-4 transition-colors duration-150 hover:opacity-80" style={{ color: 'var(--text-secondary)' }}>
+          <button onClick={() => setSelectedClass(null)} className="text-sm font-bold inline-flex items-center gap-1.5 mb-4 hover:opacity-80" style={{ color: MUTED }}>
             <ArrowLeft className="w-4 h-4" /> Back to classes
           </button>
           {modulesInClass.length === 0 ? (
-            <div className="card p-6 sm:p-10 text-center">
-              <Inbox className="w-10 h-10 mx-auto mb-3" style={{ color: 'var(--text-secondary)' }} />
-              <p style={{ color: 'var(--text-secondary)' }}>No modules assigned to you in this class yet.</p>
+            <div className="rounded-3xl py-16 px-6 text-center" style={mmCardStyle}>
+              <Inbox className="w-10 h-10 mx-auto mb-3" style={{ color: 'var(--mm-accent-text)' }} />
+              <p className="font-extrabold text-lg">No modules here</p>
+              <p className="text-sm mt-1" style={{ color: MUTED }}>No modules are assigned to you in this class yet.</p>
             </div>
           ) : (
-            <div className="grid gap-3 sm:grid-cols-2 md:grid-cols-3 assessment-stagger">
+            <div className="grid gap-3 sm:grid-cols-2 md:grid-cols-3">
               {modulesInClass.map((c, i) => (
-                <button key={c.id} style={{ '--i': i }} onClick={() => setSelectedCourse(c)} className="card assessment-tile p-5 text-left">
-                  <BookOpen className="w-6 h-6 mb-2 text-orange-500 assessment-tile-icon" />
-                  <p className="font-semibold" style={{ color: 'var(--text-primary)' }}>{c.name}</p>
-                  {c.code && <p className="text-xs" style={{ color: 'var(--text-secondary)' }}>{c.code}</p>}
-                  <p className="text-xs mt-1 flex items-center gap-1" style={{ color: 'var(--text-secondary)' }}>
-                    View assessments <ChevronRight className="w-3.5 h-3.5" />
-                  </p>
+                <button key={c.id} onClick={() => setSelectedCourse(c)} className="mm-lift mm-rise rounded-3xl p-5 text-left"
+                  style={{ ...mmCardStyle, animationDelay: `${Math.min(i, 8) * 40}ms` }}>
+                  <span className="w-11 h-11 rounded-2xl flex items-center justify-center mb-4" style={{ background: tint(14), color: ACCENT }}><BookOpen className="w-5 h-5" /></span>
+                  <p className="font-display font-extrabold text-base leading-snug">{c.name}</p>
+                  {c.code && <p className="text-xs mt-0.5" style={{ color: MUTED }}>{c.code}</p>}
+                  <p className="text-xs mt-2 inline-flex items-center gap-1" style={{ color: MUTED }}>View assessments <ChevronRight className="w-3.5 h-3.5" /></p>
                 </button>
               ))}
             </div>
@@ -660,33 +621,51 @@ export default function AssessmentsOnline() {
       ) : (
         <>
           <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 mb-4">
-            <button onClick={() => setSelectedCourse(null)} className="text-sm font-semibold flex items-center gap-1 transition-colors duration-150 hover:opacity-80 self-start" style={{ color: 'var(--text-secondary)' }}>
+            <button onClick={() => setSelectedCourse(null)} className="text-sm font-bold inline-flex items-center gap-1.5 hover:opacity-80 self-start" style={{ color: MUTED }}>
               <ArrowLeft className="w-4 h-4" /> Back to modules
             </button>
             <div className="flex flex-wrap items-center gap-2">
               {assessments.some(a => a.is_shared) && (
-                <button onClick={() => setResultsPickerOpen(true)} className="btn-secondary text-sm flex items-center justify-center gap-1.5 flex-1 min-[420px]:flex-none">
-                  <BarChart3 className="w-4 h-4" /> View Results
-                </button>
+                <MMBtn variant="soft" icon={BarChart3} onClick={() => setResultsPickerOpen(true)} className="!h-11 !px-5 !text-sm">View Results</MMBtn>
               )}
-              <button onClick={() => setFormModal({})} className="btn-primary assessment-cta text-sm flex items-center justify-center gap-1.5 flex-1 min-[420px]:flex-none">
-                <Plus className="w-4 h-4" /> Create New Assessment
-              </button>
+              <MMBtn icon={Plus} onClick={() => setFormModal({})} className="!h-11 !px-5 !text-sm">Create New Assessment</MMBtn>
             </div>
           </div>
 
           {loadingAssessments ? (
-            <div className="flex items-center justify-center py-16"><Loader2 className="w-6 h-6 animate-spin" style={{ color: 'var(--text-secondary)' }} /></div>
+            <div className="space-y-4"><MMOverviewSkeleton /><MMRowsSkeleton rows={3} /></div>
           ) : assessments.length === 0 ? (
-            <div className="card p-6 sm:p-10 text-center">
-              <Inbox className="w-10 h-10 mx-auto mb-3" style={{ color: 'var(--text-secondary)' }} />
-              <p style={{ color: 'var(--text-secondary)' }}>No assessments yet for this module in {selectedClass.name}.</p>
-              <p className="text-xs mt-1" style={{ color: 'var(--text-secondary)' }}>You can create several formative assessments in the same term — each just needs its own title.</p>
+            <div className="rounded-3xl py-16 px-6 text-center" style={mmCardStyle}>
+              <Inbox className="w-10 h-10 mx-auto mb-3" style={{ color: 'var(--mm-accent-text)' }} />
+              <p className="font-extrabold text-lg">No assessments yet</p>
+              <p className="text-sm mt-1" style={{ color: MUTED }}>Nothing created for this module in {selectedClass.name}. You can create several formative assessments in the same term — each just needs its own title.</p>
+              <div className="mt-5 inline-block"><MMBtn icon={Plus} onClick={() => setFormModal({})} className="!h-11 !px-6 !text-sm">Create your first assessment</MMBtn></div>
             </div>
           ) : (
-            <>
-              <AssessmentOverviewStrip assessments={assessments} />
-              <div className="space-y-3 assessment-stagger">
+            <div className="space-y-4">
+              <div className="grid gap-4 md:grid-cols-[300px_minmax(0,1fr)]">
+                <MMResultCard label="Marking progress" pct={overview.markedPct} line={null} decision={null} waiting="Nothing to mark yet"
+                  rows={[
+                    { label: 'Assessments', value: overview.total },
+                    { label: 'Shared with class', value: overview.shared },
+                    { label: 'Drafts', value: overview.drafts },
+                    { label: 'Marks recorded', value: overview.marked },
+                  ]}
+                  note={overview.studentSlots > 0 ? `${overview.marked} of ${overview.studentSlots} student marks recorded across your shared assessments.` : 'Share an assessment to start collecting marks.'} />
+                <section className="rounded-3xl p-4 sm:p-5 min-w-0" style={mmCardStyle}>
+                  <div className="flex flex-wrap items-baseline justify-between gap-2 mb-1">
+                    <h2 className="font-display font-extrabold text-lg">Submissions</h2>
+                    <span className="text-xs" style={{ color: MUTED }}>Share of the class that has submitted</span>
+                  </div>
+                  {overview.chartRows.length === 0 ? (
+                    <p className="text-sm text-center py-16" style={{ color: MUTED }}>Submissions will appear here once a shared assessment receives its first attempt.</p>
+                  ) : (
+                    <MMChart rows={overview.chartRows} line={null} activeId={activeChartId} onActive={setActiveChartId} label="Submissions per assessment" />
+                  )}
+                </section>
+              </div>
+
+              <div className="space-y-3">
                 {assessments.map((a, i) => (
                   <AssessmentCard
                     key={a.id} a={a} i={i}
@@ -700,7 +679,7 @@ export default function AssessmentsOnline() {
                   />
                 ))}
               </div>
-            </>
+            </div>
           )}
         </>
       )}

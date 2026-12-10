@@ -26,7 +26,8 @@
  *   GET  /assessment/teacher/assessments/:id/attempts/pdf     -> file download
  */
 import { useState, useEffect, useMemo, Fragment } from 'react';
-import Modal from './Modal';
+import Modal from './MMModal';
+import { MMBtn, MMModalSkeleton, MMResultCard, MMBars, scoreDistribution, mmCardStyle, INK, MUTED, LINE } from './marksTheme';
 import ConfirmModal from './ConfirmModal';
 import api from '../../utils/api';
 import toast from 'react-hot-toast';
@@ -230,7 +231,7 @@ function GradingView({ attemptId, onClose, onGraded }) {
     });
   };
 
-  if (loading) return <div className="flex items-center justify-center py-12"><Loader2 className="w-6 h-6 animate-spin" style={{ color: 'var(--text-secondary)' }} /></div>;
+  if (loading) return <MMModalSkeleton tiles={3} rows={4} />;
   if (!data) return null;
 
   const pendingOpenIds = Object.keys(scores);
@@ -505,6 +506,8 @@ export default function AssessmentAttemptsModal({ assessment, onClose }) {
     return { avg, highest, needsGrading, totalAttempts, passed, failed, total: rows.length };
   }, [rows]);
 
+  const distribution = useMemo(() => scoreDistribution(rows.map(r => r.percentage)), [rows]);
+
   // Assessment-wide max marks / module weight (same for every row) — used
   // to label the Best Score / MW columns instead of repeating "34 / 50" on
   // every single cell.
@@ -540,40 +543,36 @@ export default function AssessmentAttemptsModal({ assessment, onClose }) {
           onGraded={() => { setGradingAttemptId(null); load(); }}
         />
       ) : loading ? (
-        <div className="flex items-center justify-center py-12"><Loader2 className="w-6 h-6 animate-spin" style={{ color: 'var(--text-secondary)' }} /></div>
+        <MMModalSkeleton tiles={4} rows={6} />
       ) : (
         <div className="space-y-4">
-          <div className="flex justify-end gap-2">
-            <button onClick={() => download('excel')} disabled={!!downloading} className="results-download-btn btn-secondary text-xs flex items-center gap-1.5">
-              {downloading === 'excel' ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <FileSpreadsheet className="w-3.5 h-3.5" />} Excel
-            </button>
-            <button onClick={() => download('pdf')} disabled={!!downloading} className="results-download-btn btn-secondary text-xs flex items-center gap-1.5">
-              {downloading === 'pdf' ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <FileText className="w-3.5 h-3.5" />} PDF
-            </button>
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <p className="text-sm" style={{ color: MUTED }}>{assessment.module_name || assessment.course_id?.name || ''}{assessment.term ? ` · ${assessment.term}` : ''}{assessment.academic_year ? ` · ${assessment.academic_year}` : ''}</p>
+            <div className="flex gap-2">
+              <MMBtn variant="soft" icon={FileSpreadsheet} busy={downloading === 'excel'} busyText="Preparing…" disabled={!!downloading} onClick={() => download('excel')}>Excel</MMBtn>
+              <MMBtn variant="soft" icon={FileText} busy={downloading === 'pdf'} busyText="Preparing…" disabled={!!downloading} onClick={() => download('pdf')}>PDF</MMBtn>
+            </div>
           </div>
 
-          {/* Summary stat strip */}
-          <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-7 gap-3 assessment-stagger">
-            {[
-              { label: 'Students', value: stats.total, color: '#c2410c', icon: Users },
-              { label: 'Class average', value: stats.avg != null ? `${roundNum(stats.avg)}%` : '—', color: perfColor(stats.avg), icon: TrendingUp },
-              { label: 'Top score', value: stats.highest != null ? `${roundNum(stats.highest)}%` : '—', color: '#eab308', icon: Trophy },
-              { label: 'Passed', value: stats.passed, color: '#10b981', icon: CheckCircle2 },
-              { label: 'Failed', value: stats.failed, color: '#ef4444', icon: XCircle },
-              { label: 'Needs grading', value: stats.needsGrading, color: '#f59e0b', icon: AlertTriangle },
-              { label: 'Attempts submitted', value: stats.totalAttempts, color: '#c2410c', icon: Repeat },
-            ].map((it, i) => (
-              <div key={it.label} style={{ '--i': i }} className="card assessment-card results-stat-card p-3.5 flex items-center gap-3 relative overflow-hidden">
-                <div className="pointer-events-none absolute top-0 right-0 w-16 h-16" style={{ background: `radial-gradient(circle at top right, ${it.color}20 0%, transparent 70%)` }} />
-                <div className="results-stat-icon w-9 h-9 rounded-xl flex items-center justify-center flex-shrink-0" style={{ background: `${it.color}1f` }}>
-                  <it.icon className="w-4.5 h-4.5" style={{ color: it.color }} />
-                </div>
-                <div className="min-w-0">
-                  <p className="text-lg font-bold leading-none" style={{ color: 'var(--text-primary)', fontVariantNumeric: 'tabular-nums' }}>{it.value}</p>
-                  <p className="text-xs truncate" style={{ color: 'var(--text-secondary)' }}>{it.label}</p>
-                </div>
+          {/* Summary: class-average card + score distribution chart */}
+          <div className="grid gap-4 md:grid-cols-[300px_minmax(0,1fr)]">
+            <MMResultCard label="Class average" pct={stats.avg != null ? roundNum(stats.avg) : null} line={null} decision={null}
+              waiting="No marks yet"
+              rows={[
+                { label: 'Students', value: stats.total },
+                { label: 'Top score', value: stats.highest != null ? `${roundNum(stats.highest)}%` : '—' },
+                { label: 'Passed', value: <span style={{ color: 'var(--mm-ok)' }}>{stats.passed}</span> },
+                { label: 'Failed', value: <span style={{ color: stats.failed ? 'var(--mm-bad)' : undefined }}>{stats.failed}</span> },
+                { label: 'Needs grading', value: <span style={{ color: stats.needsGrading ? 'var(--mm-warn)' : undefined }}>{stats.needsGrading}</span> },
+                { label: 'Attempts submitted', value: stats.totalAttempts },
+              ]} />
+            <section className="rounded-3xl p-4 sm:p-5 min-w-0" style={mmCardStyle}>
+              <div className="flex flex-wrap items-baseline justify-between gap-2 mb-4">
+                <h3 className="font-display font-extrabold text-lg">Score distribution</h3>
+                <span className="text-xs" style={{ color: MUTED }}>Students per score range</span>
               </div>
-            ))}
+              <MMBars data={distribution} />
+            </section>
           </div>
 
           <p className="text-xs" style={{ color: 'var(--text-secondary)' }}>The best score across all of a student's attempts is what counts towards their result. Expand a student to see their individual attempts and every answer they gave.</p>
@@ -586,7 +585,7 @@ export default function AssessmentAttemptsModal({ assessment, onClose }) {
                 value={search}
                 onChange={e => setSearch(e.target.value)}
                 placeholder="Search student..."
-                className="chat-form-field w-full text-sm pl-8 pr-8"
+                className="chat-form-field w-full text-sm pl-9 pr-8" style={{ borderRadius: 9999 }}
               />
               {search && (
                 <button onClick={() => setSearch('')} className="absolute right-2.5 top-1/2 -translate-y-1/2" style={{ color: 'var(--text-secondary)' }}>
@@ -613,7 +612,7 @@ export default function AssessmentAttemptsModal({ assessment, onClose }) {
             )}
           </div>
 
-          <div className="results-table-shell overflow-auto rounded-xl" style={{ border: '1px solid var(--card-border)', maxHeight: '58vh' }}>
+          <div className="results-table-shell overflow-auto rounded-3xl" style={{ ...mmCardStyle, maxHeight: '58vh' }}>
             <div style={{ minWidth: GRID_MIN_WIDTH }}>
               {/* Header row */}
               <div

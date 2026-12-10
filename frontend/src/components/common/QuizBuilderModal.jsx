@@ -11,7 +11,8 @@
  *   POST /assessment/teacher/assessments/:id/questions  -> body: { questions }
  */
 import { useState, useEffect } from 'react';
-import Modal from './Modal';
+import Modal from './MMModal';
+import { MMSkel } from './marksTheme';
 import api from '../../utils/api';
 import toast from 'react-hot-toast';
 import {
@@ -219,8 +220,11 @@ export default function QuizBuilderModal({ assessment, onClose, onSaved }) {
       icon={ClipboardList} accent="#c2410c" accent2="#c2410c"
     >
       {loading ? (
-        <div className="flex items-center justify-center py-12">
-          <Loader2 className="w-6 h-6 animate-spin" style={{ color: 'var(--text-secondary)' }} />
+        <div className="space-y-3" aria-busy="true" aria-label="Loading questions">
+          <MMSkel className="h-11 w-full" style={{ borderRadius: 16 }} />
+          {[0, 1, 2].map(i => (
+            <div key={i} className="card p-4 space-y-3"><MMSkel className="h-4 w-2/3" /><MMSkel className="h-10 w-full" style={{ borderRadius: 14 }} /><MMSkel className="h-10 w-full" style={{ borderRadius: 14 }} /></div>
+          ))}
         </div>
       ) : (
         <div className="space-y-4">
@@ -561,7 +565,7 @@ export default function QuizBuilderModal({ assessment, onClose, onSaved }) {
             {!locked && builderMode === 'manual' && (
               <button onClick={handleSave} disabled={saving} className={`btn-primary flex items-center gap-2 ${!saving ? 'qm2-cta-ready' : ''}`}>
                 {saving ? <Loader2 className="w-4 h-4 animate-spin" /> : <Save className="w-4 h-4" />}
-                Save Questions
+                {saving ? 'Saving…' : 'Save Questions'}
               </button>
             )}
           </div>

@@ -12,7 +12,8 @@
  */
 import { useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
-import Modal from './Modal';
+import Modal from './MMModal';
+import { mmCardStyle, MUTED } from './marksTheme';
 import { Inbox, ChevronRight, Layers } from 'lucide-react';
 
 const TERM_ORDER = { 'Term 1': 0, 'Term 2': 1, 'Term 3': 2 };
@@ -42,35 +43,26 @@ export default function ResultsPickerModal({ assessments, onClose, onSelectAsses
           <p style={{ color: 'var(--text-secondary)' }}>{t('resultsPicker.noShared')}</p>
         </div>
       ) : (
-        <div className="space-y-5">
+        <div className="space-y-3">
           {groups.map(g => {
             const typeLabel = ASSESSMENT_TYPE_LABELS[g.type] || g.type;
             return (
-              <div key={`${g.academic_year}-${g.term}-${g.type}`}>
-                <p className="text-xs font-semibold mb-2" style={{ color: 'var(--text-secondary)' }}>
-                  {typeLabel} · {g.term} · {g.academic_year}
-                </p>
+              <section key={`${g.academic_year}-${g.term}-${g.type}`} className="rounded-3xl p-4" style={mmCardStyle}>
+                <p className="font-display font-extrabold text-base mb-0.5">{typeLabel}</p>
+                <p className="text-xs mb-3" style={{ color: MUTED }}>{g.term} · {g.academic_year}</p>
                 <div className="flex flex-wrap gap-2">
                   {g.items.map(a => (
-                    <button
-                      key={a.id}
-                      onClick={() => onSelectAssessment(a)}
-                      className="btn-secondary text-xs flex items-center gap-1"
-                    >
+                    <button key={a.id} onClick={() => onSelectAssessment(a)} className="btn-secondary text-xs flex items-center gap-1">
                       {a.title} <ChevronRight className="w-3.5 h-3.5" />
                     </button>
                   ))}
                   {g.items.length > 1 && (
-                    <button
-                      onClick={() => onSelectOverall(g)}
-                      title={t('resultsPicker.combineInto', { count: g.items.length })}
-                      className="btn-primary text-xs flex items-center gap-1.5"
-                    >
+                    <button onClick={() => onSelectOverall(g)} title={t('resultsPicker.combineInto', { count: g.items.length })} className="btn-primary text-xs flex items-center gap-1.5">
                       <Layers className="w-3.5 h-3.5" /> {t('resultsPicker.overall')}
                     </button>
                   )}
                 </div>
-              </div>
+              </section>
             );
           })}
         </div>

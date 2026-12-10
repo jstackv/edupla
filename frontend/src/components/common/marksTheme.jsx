@@ -41,6 +41,57 @@ export const MM_THEME_CSS = `
 @keyframes mmPulse { 0%,100% { opacity: 1; } 50% { opacity: .55; } }
 .mm-pulse { animation: mmPulse 1s ease-in-out infinite; }
 @media (prefers-reduced-motion: reduce) { .mm-rise, .mm-pulse { animation: none; } .mm-opt:hover { transform: none; } }
+
+/* ── Theme layer: re-colours the app's older shared classes (.card, .btn-*,
+   .input-field, qm-* modal fields, tables) so legacy content inside an
+   .mm-root looks like My Marks without rewriting it. ── */
+.mm-root {
+  --page-bg: var(--mm-page); --card-bg: var(--mm-card-a); --card-border: var(--mm-line);
+  --text-primary: var(--mm-ink); --text-secondary: var(--mm-muted);
+  --surface-50: var(--mm-soft); --surface-100: var(--mm-soft2);
+  --input-bg: var(--mm-soft); --input-border: var(--mm-line); --table-header: var(--mm-soft);
+  --qm-accent: #ea580c;
+}
+.mm-root .card { border-radius: 24px; background: linear-gradient(145deg, var(--mm-card-a), var(--mm-card-b)); border: 1px solid var(--mm-line); box-shadow: var(--mm-card-shadow); }
+.mm-root .btn-primary, .mm-root .btn-secondary, .mm-root .btn-danger { border-radius: 9999px; font-weight: 800; padding-left: 1.1rem; padding-right: 1.1rem; }
+.mm-root .btn-primary { background: linear-gradient(135deg, #ea580c, #c2410c); box-shadow: 0 12px 24px -14px #ea580c; }
+.mm-root .btn-primary:hover:not(:disabled) { background: linear-gradient(135deg, #f97316, #ea580c); box-shadow: 0 14px 28px -14px #ea580c; }
+.mm-root .btn-secondary { background: var(--mm-soft2); border: 1px solid var(--mm-line); color: var(--mm-ink); }
+.mm-root .btn-secondary:hover:not(:disabled) { background: var(--mm-soft2); border-color: rgba(234,88,12,0.55); }
+.mm-root .input-field, .mm-root .chat-form-field {
+  border-radius: 16px; background: var(--mm-soft); border: 1px solid var(--mm-line); color: var(--mm-ink);
+}
+.mm-root .input-field:focus, .mm-root .chat-form-field:focus, .mm-root .qm-field:focus {
+  border-color: rgba(234,88,12,0.7) !important; box-shadow: 0 0 0 3px rgba(234,88,12,0.18) !important; transform: none;
+}
+.mm-root .qm2-stepper { height: 46px; border-radius: 16px; background: var(--mm-soft); border: 1px solid var(--mm-line); }
+.mm-root .qm-field-icon-wrap { border-radius: 12px; }
+.mm-root .label { letter-spacing: 0.03em; }
+.mm-root .badge { border-radius: 9999px; }
+.mm-root .filter-pill { border-radius: 9999px; padding: 0.5rem 0.95rem; font-weight: 700; border: 1px solid var(--mm-line); }
+.mm-root .filter-pill.active { background: #ea580c; border-color: transparent; box-shadow: 0 12px 24px -12px #ea580c; }
+.mm-root .filter-pill:not(.active) { background: var(--mm-soft); color: var(--mm-nav); }
+.mm-root .results-row { animation: none; }
+.mm-root .results-row::before { display: none; }
+.mm-root .assessment-cta::after { display: none; }
+.mm-root .qm2-cta-ready { animation: none; }
+.mm-root table { border-collapse: separate; border-spacing: 0; }
+.mm-root thead th { color: var(--mm-muted); background: var(--mm-soft); }
+.mm-root input[type="date"], .mm-root input[type="datetime-local"] { color-scheme: light; }
+.dark .mm-root input[type="date"], .dark .mm-root input[type="datetime-local"] { color-scheme: dark; }
+
+/* ── Skeleton loaders (quiet shimmer, no spinners-on-blank-page) ── */
+@keyframes mmShimmer { 0% { background-position: -260px 0; } 100% { background-position: calc(260px + 100%) 0; } }
+.mm-skel {
+  display: block; border-radius: 12px;
+  background: linear-gradient(90deg, var(--mm-soft) 25%, var(--mm-soft2) 37%, var(--mm-soft) 63%);
+  background-size: 520px 100%; animation: mmShimmer 1.5s ease-in-out infinite;
+}
+@keyframes mmSpin { to { transform: rotate(360deg); } }
+.mm-spin { animation: mmSpin .8s linear infinite; }
+.mm-lift { transition: transform .18s ease, border-color .18s ease, box-shadow .18s ease; }
+.mm-lift:hover { transform: translateY(-3px); border-color: rgba(234,88,12,0.45) !important; }
+@media (prefers-reduced-motion: reduce) { .mm-skel, .mm-spin { animation: none; } .mm-lift:hover { transform: none; } }
 `;
 
 export const mmCardStyle = {
@@ -62,7 +113,7 @@ export const tint = (pct = 14) => `color-mix(in srgb, currentColor ${pct}%, tran
 /* Pop-up sheet in the My Marks look (rounded card on the page background, big
    title, round close button). `footer` stays pinned at the bottom so the main
    action (e.g. Start) is always visible. `hidden` keeps it mounted but invisible. */
-export function MMSheet({ title, subtitle, onClose, children, footer, maxWidth = 'max-w-4xl', hidden = false }) {
+export function MMSheet({ title, subtitle, onClose, children, footer, maxWidth = 'max-w-4xl', hidden = false, icon: Icon }) {
   useEffect(() => {
     document.body.style.overflow = 'hidden';
     const onKey = (e) => { if (e.key === 'Escape') onClose?.(); };
@@ -79,9 +130,12 @@ export function MMSheet({ title, subtitle, onClose, children, footer, maxWidth =
       <div className={`mm-rise w-full ${maxWidth} max-h-[94vh] flex flex-col rounded-[2rem] overflow-hidden`}
         style={{ background: 'var(--mm-page)', color: INK, border: `1px solid ${LINE}`, boxShadow: '0 40px 80px -24px rgba(0,0,0,0.6)' }}>
         <div className="flex items-start justify-between gap-3 px-5 sm:px-6 pt-5 pb-3 flex-shrink-0">
-          <div className="min-w-0">
-            <h2 className="font-display font-extrabold text-xl sm:text-2xl leading-tight break-words">{title}</h2>
-            {subtitle && <p className="text-sm mt-1" style={{ color: MUTED }}>{subtitle}</p>}
+          <div className="min-w-0 flex items-start gap-3">
+            {Icon && <span className="w-10 h-10 rounded-2xl flex items-center justify-center text-white flex-shrink-0" style={{ background: ACCENT_GRAD }}><Icon className="w-5 h-5" /></span>}
+            <div className="min-w-0">
+              <h2 className="font-display font-extrabold text-xl sm:text-2xl leading-tight break-words">{title}</h2>
+              {subtitle && <p className="text-sm mt-1" style={{ color: MUTED }}>{subtitle}</p>}
+            </div>
           </div>
           <button type="button" onClick={onClose} aria-label="Close"
             className="w-9 h-9 rounded-full flex items-center justify-center flex-shrink-0"
@@ -128,7 +182,7 @@ export function MMChart({ rows, line, activeId, onActive, label = 'Your marks' }
     }
   }
   const area = n > 1 ? `${d} L${pts[n - 1].x},${H - B} L${pts[0].x},${H - B} Z` : '';
-  const passY = T + (1 - line / 100) * (H - T - B);
+  const passY = line == null ? null : T + (1 - line / 100) * (H - T - B);
   const step = n > 1 ? (W - L - R) / (n - 1) : W - L - R;
   const active = pts.find(p => p.r.id === activeId) || pts[n - 1];
   const every = n > 8 ? 2 : 1;
@@ -155,8 +209,8 @@ export function MMChart({ rows, line, activeId, onActive, label = 'Your marks' }
           );
         })}
         {pts.map(p => <line key={p.r.id} x1={p.x} x2={p.x} y1={T - 6} y2={H - B} style={{ stroke: 'var(--mm-line)' }} strokeDasharray="3 5" />)}
-        <line x1={L} x2={W - R} y1={passY} y2={passY} stroke={ACCENT_SOFT} strokeOpacity="0.6" strokeDasharray="6 6" />
-        <text x={L + 6} y={passY - 7} textAnchor="start" fontSize="12" style={{ fill: 'var(--mm-accent-text)' }}>Pass {line}%</text>
+        {passY != null && <line x1={L} x2={W - R} y1={passY} y2={passY} stroke={ACCENT_SOFT} strokeOpacity="0.6" strokeDasharray="6 6" />}
+        {passY != null && <text x={L + 6} y={passY - 7} textAnchor="start" fontSize="12" style={{ fill: 'var(--mm-accent-text)' }}>Pass {line}%</text>}
         {area && <path d={area} fill="url(#mmx-area)" />}
         {n > 1 && <path d={d} fill="none" stroke="url(#mmx-line)" strokeWidth="3.5" strokeLinecap="round" />}
         {active && <line x1={active.x} x2={active.x} y1={active.y} y2={H - B} stroke={ACCENT_SOFT} strokeDasharray="4 4" />}
@@ -193,7 +247,7 @@ export function MMResultCard({ label, pct, line, decision, waiting = 'Waiting fo
   return (
     <section className="rounded-3xl p-5 flex flex-col" style={mmCardStyle}>
       <p className="text-sm font-bold" style={{ color: MUTED }}>{label}</p>
-      <p className="font-display font-extrabold text-5xl leading-none mt-2" style={{ color: pct == null ? MUTED : mmStatusColor(pct, line) }}>
+      <p className="font-display font-extrabold text-5xl leading-none mt-2" style={{ color: pct == null ? MUTED : line == null ? ACCENT : mmStatusColor(pct, line) }}>
         {pct == null ? '—' : `${pct}%`}
       </p>
       <div className="mt-3 min-h-[1.75rem]">
@@ -202,10 +256,10 @@ export function MMResultCard({ label, pct, line, decision, waiting = 'Waiting fo
       <div className="mt-4">
         <div className="relative h-3 rounded-full" style={{ background: 'var(--mm-track)' }}>
           <div className="h-full rounded-full" style={{ width: `${Math.min(100, pct || 0)}%`, background: `linear-gradient(90deg, #c2410c, ${ACCENT_SOFT})` }} />
-          <span aria-hidden className="absolute -top-1 -bottom-1 w-0.5 rounded" style={{ left: `${line}%`, background: 'var(--mm-ink)', opacity: 0.7 }} />
+          {line != null && <span aria-hidden className="absolute -top-1 -bottom-1 w-0.5 rounded" style={{ left: `${line}%`, background: 'var(--mm-ink)', opacity: 0.7 }} />}
         </div>
         <div className="flex justify-between text-[11px] mt-1.5" style={{ color: MUTED }}>
-          <span>0%</span><span>Pass {line}%</span>
+          <span>0%</span><span>{line != null ? `Pass ${line}%` : '100%'}</span>
         </div>
       </div>
       <dl className="mt-4">
@@ -220,4 +274,143 @@ export function MMResultCard({ label, pct, line, decision, waiting = 'Waiting fo
       {children}
     </section>
   );
+}
+
+
+/* ───────────────────────── loading states ───────────────────────── */
+export function MMSkel({ className = '', style }) {
+  return <span aria-hidden className={`mm-skel ${className}`} style={style} />;
+}
+
+/* Button with a built-in busy state: shows a spinner, disables itself, and
+   keeps its width so the layout doesn't jump. variant: primary | soft | danger */
+export function MMBtn({ busy = false, busyText, variant = 'primary', icon: Icon, children, className = '', style, disabled, ...rest }) {
+  const look = variant === 'primary'
+    ? { background: ACCENT_GRAD, color: '#fff', boxShadow: '0 12px 24px -14px #ea580c', border: 'none' }
+    : variant === 'danger'
+      ? { background: 'rgba(239,68,68,0.12)', color: 'var(--mm-bad)', border: '1px solid rgba(239,68,68,0.3)' }
+      : { background: 'var(--mm-soft2)', color: INK, border: `1px solid ${LINE}` };
+  return (
+    <button type="button" disabled={disabled || busy} aria-busy={busy}
+      className={`inline-flex items-center justify-center gap-1.5 h-10 px-4 rounded-full text-xs font-extrabold transition hover:brightness-110 disabled:opacity-55 disabled:cursor-not-allowed ${className}`}
+      style={{ ...look, ...style }} {...rest}>
+      {busy ? <span className="w-3.5 h-3.5 rounded-full border-2 mm-spin" style={{ borderColor: 'currentColor', borderTopColor: 'transparent' }} /> : (Icon ? <Icon className="w-3.5 h-3.5" /> : null)}
+      {busy && busyText ? busyText : children}
+    </button>
+  );
+}
+
+/* Page-level skeletons */
+export function MMTilesSkeleton({ count = 6 }) {
+  return (
+    <div className="grid gap-3 sm:grid-cols-2 md:grid-cols-3" aria-busy="true" aria-label="Loading">
+      {Array.from({ length: count }).map((_, i) => (
+        <div key={i} className="rounded-3xl p-5" style={mmCardStyle}>
+          <MMSkel className="w-10 h-10 mb-4" style={{ borderRadius: 14 }} />
+          <MMSkel className="h-4 w-3/4 mb-2" />
+          <MMSkel className="h-3 w-1/3" />
+        </div>
+      ))}
+    </div>
+  );
+}
+
+export function MMOverviewSkeleton() {
+  return (
+    <div className="grid gap-4 md:grid-cols-[300px_minmax(0,1fr)]" aria-busy="true" aria-label="Loading">
+      <div className="rounded-3xl p-5" style={mmCardStyle}>
+        <MMSkel className="h-3 w-24 mb-4" /><MMSkel className="h-12 w-32 mb-4" style={{ borderRadius: 16 }} />
+        <MMSkel className="h-3 w-full mb-6" style={{ borderRadius: 99 }} />
+        {[0, 1, 2, 3].map(i => <MMSkel key={i} className="h-4 w-full mb-3.5" />)}
+      </div>
+      <div className="rounded-3xl p-5" style={mmCardStyle}>
+        <MMSkel className="h-5 w-40 mb-5" /><MMSkel className="h-52 w-full" style={{ borderRadius: 18 }} />
+      </div>
+    </div>
+  );
+}
+
+export function MMRowsSkeleton({ rows = 3 }) {
+  return (
+    <div className="space-y-3" aria-busy="true" aria-label="Loading">
+      {Array.from({ length: rows }).map((_, i) => (
+        <div key={i} className="rounded-3xl p-4 flex flex-col gap-3" style={mmCardStyle}>
+          <div className="flex items-center gap-3">
+            <MMSkel className="w-11 h-11" style={{ borderRadius: 16 }} />
+            <div className="flex-1"><MMSkel className="h-4 w-1/2 mb-2" /><MMSkel className="h-3 w-1/3" /></div>
+          </div>
+          <div className="flex gap-2 flex-wrap">
+            {[0, 1, 2, 3].map(k => <MMSkel key={k} className="h-9 w-24" style={{ borderRadius: 99 }} />)}
+          </div>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+/* Generic content skeleton for modal bodies: stat tiles + table-ish rows */
+export function MMModalSkeleton({ tiles = 4, rows = 5 }) {
+  return (
+    <div className="space-y-4" aria-busy="true" aria-label="Loading">
+      <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
+        {Array.from({ length: tiles }).map((_, i) => (
+          <div key={i} className="rounded-2xl p-4 flex items-center gap-3" style={mmCardStyle}>
+            <MMSkel className="w-10 h-10" style={{ borderRadius: 14 }} />
+            <div className="flex-1"><MMSkel className="h-5 w-12 mb-2" /><MMSkel className="h-3 w-20" /></div>
+          </div>
+        ))}
+      </div>
+      <div className="rounded-3xl p-4 space-y-3" style={mmCardStyle}>
+        {Array.from({ length: rows }).map((_, i) => <MMSkel key={i} className="h-10 w-full" style={{ borderRadius: 14 }} />)}
+      </div>
+    </div>
+  );
+}
+
+/* Small stat tile used in overview rows */
+export function MMStat({ icon: Icon, label, value, color = ACCENT }) {
+  return (
+    <div className="rounded-3xl p-4 flex items-center gap-3 min-w-0" style={mmCardStyle}>
+      <span className="w-10 h-10 rounded-2xl flex items-center justify-center flex-shrink-0" style={{ background: tint(14), color }}><Icon className="w-5 h-5" /></span>
+      <span className="min-w-0">
+        <span className="block font-display font-extrabold text-xl leading-none tabular-nums" style={{ color: INK }}>{value}</span>
+        <span className="block text-xs mt-1 truncate" style={{ color: MUTED }}>{label}</span>
+      </span>
+    </div>
+  );
+}
+
+
+/* Simple vertical bar chart (e.g. score distribution).
+   data: [{ label, value, color? }] */
+export function MMBars({ data, height = 190, unit = '' }) {
+  const max = Math.max(1, ...data.map(d => d.value));
+  return (
+    <div className="flex items-end gap-2 sm:gap-3 w-full" style={{ height }} role="img" aria-label="Bar chart">
+      {data.map(d => (
+        <div key={d.label} className="flex-1 min-w-0 h-full flex flex-col justify-end items-center gap-1.5">
+          <span className="text-xs font-extrabold tabular-nums" style={{ color: d.value ? INK : MUTED }}>{d.value}{unit}</span>
+          <div className="w-full rounded-t-xl" title={`${d.label}: ${d.value}`}
+            style={{ height: `${Math.max(d.value ? 6 : 2, (d.value / max) * 100)}%`, background: d.value ? (d.color || ACCENT_GRAD) : 'var(--mm-soft2)', transition: 'height .6s cubic-bezier(0.16,1,0.3,1)' }} />
+          <span className="text-[10px] sm:text-[11px] font-semibold text-center leading-tight" style={{ color: MUTED }}>{d.label}</span>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+
+/* Buckets a list of percentages into the 7 standard score ranges for MMBars. */
+export function scoreDistribution(percentages) {
+  const buckets = [
+    { label: '0–39', min: 0, max: 39.999, color: 'var(--mm-bad)' },
+    { label: '40–49', min: 40, max: 49.999, color: 'var(--mm-bad)' },
+    { label: '50–59', min: 50, max: 59.999, color: 'var(--mm-warn)' },
+    { label: '60–69', min: 60, max: 69.999, color: 'var(--mm-warn)' },
+    { label: '70–79', min: 70, max: 79.999, color: 'var(--mm-ok)' },
+    { label: '80–89', min: 80, max: 89.999, color: 'var(--mm-ok)' },
+    { label: '90–100', min: 90, max: 1000, color: 'var(--mm-ok)' },
+  ].map(b => ({ ...b, value: 0 }));
+  percentages.forEach(p => { if (p == null) return; const b = buckets.find(x => p >= x.min && p <= x.max); if (b) b.value += 1; });
+  return buckets;
 }
