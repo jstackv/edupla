@@ -81,17 +81,15 @@ export const MM_THEME_CSS = `
 .dark .mm-root input[type="date"], .dark .mm-root input[type="datetime-local"] { color-scheme: dark; }
 
 /* ── Skeleton loaders (quiet shimmer, no spinners-on-blank-page) ── */
-@keyframes mmShimmer { 0% { background-position: -260px 0; } 100% { background-position: calc(260px + 100%) 0; } }
 .mm-skel {
   display: block; border-radius: 12px;
-  background: linear-gradient(90deg, var(--mm-soft) 25%, var(--mm-soft2) 37%, var(--mm-soft) 63%);
-  background-size: 520px 100%; animation: mmShimmer 1.5s ease-in-out infinite;
+  background: var(--mm-soft2);
 }
 @keyframes mmSpin { to { transform: rotate(360deg); } }
 .mm-spin { animation: mmSpin .8s linear infinite; }
 .mm-lift { transition: transform .18s ease, border-color .18s ease, box-shadow .18s ease; }
 .mm-lift:hover { transform: translateY(-3px); border-color: rgba(234,88,12,0.45) !important; }
-@media (prefers-reduced-motion: reduce) { .mm-skel, .mm-spin { animation: none; } .mm-lift:hover { transform: none; } }
+@media (prefers-reduced-motion: reduce) { .mm-spin { animation: none; } .mm-lift:hover { transform: none; } }
 `;
 
 export const mmCardStyle = {

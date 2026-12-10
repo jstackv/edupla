@@ -97,51 +97,13 @@ function fmtSpan(ms) {
   return parts.join(' ');
 }
 
-function DigitBox({ value, label }) {
-  return (
-    <div className="flex-1 rounded-2xl py-3 text-center" style={{ background: 'var(--mm-soft)', border: `1px solid ${LINE}` }}>
-      <div className="font-display font-extrabold text-3xl leading-none tabular-nums" style={{ color: 'var(--mm-accent-text)' }}>{pad2(value)}</div>
-      <div className="text-[10px] font-extrabold uppercase tracking-wide mt-1.5" style={{ color: MUTED }}>{label}</div>
-    </div>
-  );
-}
-
-/* phase: 'before' (not open yet) | 'open' (you can start) | 'closed' */
-function Countdown({ now, target, phase, syncing }) {
-  const diff = Math.max(0, new Date(target).getTime() - now);
-  const total = Math.floor(diff / 1000);
-  const days = Math.floor(total / 86400), hours = Math.floor((total % 86400) / 3600), mins = Math.floor((total % 3600) / 60), secs = total % 60;
-  const label = phase === 'before' ? 'Opens in' : 'Time left to START';
-  return (
-    <section className="rounded-3xl p-4 sm:p-5" style={mmCardStyle}>
-      <p className="flex items-center gap-2 text-xs font-extrabold uppercase tracking-wide mb-3" style={{ color: 'var(--mm-accent-text)' }}>
-        {phase === 'before' ? <CalendarClock className="w-4 h-4" /> : <Hourglass className="w-4 h-4" />}
-        {syncing ? 'Opening now…' : label}
-      </p>
-      {syncing ? (
-        <div className="flex items-center gap-3 py-2" style={{ color: MUTED }}>
-          <span className="w-5 h-5 rounded-full border-2 mm-spin" style={{ borderColor: LINE, borderTopColor: ACCENT }} />
-          <span className="text-sm font-semibold">Unlocking the assessment for you…</span>
-        </div>
-      ) : (
-        <div className="flex gap-2.5">
-          {days > 0 && <DigitBox value={days} label="Days" />}
-          <DigitBox value={hours} label="Hrs" />
-          <DigitBox value={mins} label="Min" />
-          {days === 0 && <DigitBox value={secs} label="Sec" />}
-        </div>
-      )}
-    </section>
-  );
-}
-
 /* Where "now" sits between opening and closing, with both dates spelled out. */
-function WindowTimeline({ now, from, until, phase }) {
+function WindowTimeline({ now, from, until, phase, syncing }) {
   const fromMs = from ? new Date(from).getTime() : null;
   const untilMs = until ? new Date(until).getTime() : null;
   const pct = fromMs && untilMs && untilMs > fromMs ? Math.min(100, Math.max(0, ((now - fromMs) / (untilMs - fromMs)) * 100)) : phase === 'closed' ? 100 : 0;
   const tone = phase === 'closed' ? 'var(--mm-muted)' : phase === 'open' ? 'var(--mm-ok)' : 'var(--mm-warn)';
-  const phaseLabel = phase === 'closed' ? 'Closed' : phase === 'open' ? 'Open now — you can start' : 'Not open yet';
+  const phaseLabel = syncing ? 'Opening now…' : phase === 'closed' ? 'Closed' : phase === 'open' ? 'Open now — you can start' : 'Not open yet';
   const A = from ? fmtParts(from) : null;
   const B = until ? fmtParts(until) : null;
   const Cell = ({ title, part, align }) => (
@@ -160,7 +122,9 @@ function WindowTimeline({ now, from, until, phase }) {
       <div className="flex flex-wrap items-center justify-between gap-2 mb-4">
         <h3 className="font-display font-extrabold text-base">Assessment availability</h3>
         <span className="inline-flex items-center gap-1.5 text-[11px] font-extrabold px-2.5 py-1 rounded-full" style={{ color: tone, background: tint(14) }}>
-          <span className="w-1.5 h-1.5 rounded-full" style={{ background: 'currentColor' }} />{phaseLabel}
+          {syncing
+            ? <span className="w-3 h-3 rounded-full border-2 mm-spin" style={{ borderColor: 'currentColor', borderTopColor: 'transparent' }} />
+            : <span className="w-1.5 h-1.5 rounded-full" style={{ background: 'currentColor' }} />}{phaseLabel}
         </span>
       </div>
       <div className="grid grid-cols-2 gap-4">
@@ -235,7 +199,6 @@ function InstructionsModal({ assessment, onClose, onStart, starting }) {
   const phase = !data ? 'before' : (data.expired || (clientClosed && !syncing)) ? 'closed' : (data.not_yet_available || (clientOpened && syncing)) ? 'before' : 'open';
   const noAttempts = data && data.attempts_left <= 0 && !data.in_progress_attempt_id;
   const canStart = data && phase === 'open' && !noAttempts && !syncing;
-  const countdownTarget = data ? (phase === 'before' ? data.available_from : phase === 'open' ? data.expires_at : null) : null;
   const durationMs = (data?.duration_minutes || 0) * 60000;
   const finishBy = durationMs ? new Date(now + durationMs) : null;
 
@@ -288,13 +251,10 @@ function InstructionsModal({ assessment, onClose, onStart, starting }) {
             </span>
           </div>
 
-          {/* 1 — live countdown */}
-          {(countdownTarget || syncing) && <Countdown now={now} target={countdownTarget || data.available_from} phase={phase} syncing={syncing} />}
+          {/* The dates, spelled out, with progress through the open period */}
+          <WindowTimeline now={now} from={data.available_from} until={data.expires_at} phase={phase} syncing={syncing} />
 
-          {/* 2 — the dates, spelled out, with progress through the open period */}
-          <WindowTimeline now={now} from={data.available_from} until={data.expires_at} phase={phase} />
-
-          {/* 3 — how long the student has once they press Start */}
+          {/* How long the student has once they press Start */}
           <section className="rounded-3xl p-4 sm:p-5" style={{ background: 'rgba(16,185,129,0.10)', border: '1px solid rgba(16,185,129,0.28)' }}>
             <div className="flex items-start gap-3">
               <span className="w-11 h-11 rounded-2xl flex items-center justify-center flex-shrink-0" style={{ background: 'rgba(16,185,129,0.18)', color: 'var(--mm-ok)' }}><Clock className="w-5 h-5" /></span>
