@@ -14,7 +14,7 @@ import {
   Sparkles, ListChecks, BookOpen, TimerReset, Search, X, Flame, Rocket, BarChart3, ChevronRight, Info, AlertCircle,
 } from 'lucide-react';
 import {
-  ACCENT, ACCENT_GRAD, INK, MUTED, LINE, MM_THEME_CSS, mmCardStyle, mmStatusColor, MMSheet, MMChart, MMResultCard, tint, whole,
+  ACCENT, ACCENT_GRAD, INK, MUTED, LINE, MM_THEME_CSS, mmCardStyle, mmStatusColor, MMSheet, MMChart, MMResultCard, MMSkel, tint, whole,
 } from '../../components/common/marksTheme';
 
 /* ── helpers ─────────────────────────────────────────────────────────── */
@@ -78,27 +78,52 @@ function Pill({ color, children, pulse }) {
 }
 
 /* ══════════════ Instructions popup ("Ready to start") ══════════════ */
+const pad2 = (n) => String(Math.max(0, n)).padStart(2, '0');
+
+function fmtParts(d) {
+  const dt = new Date(d);
+  return {
+    day: dt.toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' }),
+    time: dt.toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit' }),
+  };
+}
+function fmtSpan(ms) {
+  const mins = Math.max(0, Math.round(ms / 60000));
+  const d = Math.floor(mins / 1440), h = Math.floor((mins % 1440) / 60), m = mins % 60;
+  const parts = [];
+  if (d) parts.push(`${d} day${d > 1 ? 's' : ''}`);
+  if (h) parts.push(`${h} h`);
+  if (m || parts.length === 0) parts.push(`${m} min`);
+  return parts.join(' ');
+}
+
 function DigitBox({ value, label }) {
   return (
     <div className="flex-1 rounded-2xl py-3 text-center" style={{ background: 'var(--mm-soft)', border: `1px solid ${LINE}` }}>
-      <div className="font-display font-extrabold text-3xl leading-none tabular-nums" style={{ color: 'var(--mm-accent-text)' }}>{String(Math.max(0, value)).padStart(2, '0')}</div>
+      <div className="font-display font-extrabold text-3xl leading-none tabular-nums" style={{ color: 'var(--mm-accent-text)' }}>{pad2(value)}</div>
       <div className="text-[10px] font-extrabold uppercase tracking-wide mt-1.5" style={{ color: MUTED }}>{label}</div>
     </div>
   );
 }
 
-function Countdown({ target, locked }) {
-  const now = useNow(1000);
+/* phase: 'before' (not open yet) | 'open' (you can start) | 'closed' */
+function Countdown({ now, target, phase, syncing }) {
   const diff = Math.max(0, new Date(target).getTime() - now);
   const total = Math.floor(diff / 1000);
   const days = Math.floor(total / 86400), hours = Math.floor((total % 86400) / 3600), mins = Math.floor((total % 3600) / 60), secs = total % 60;
+  const label = phase === 'before' ? 'Opens in' : 'Time left to START';
   return (
     <section className="rounded-3xl p-4 sm:p-5" style={mmCardStyle}>
       <p className="flex items-center gap-2 text-xs font-extrabold uppercase tracking-wide mb-3" style={{ color: 'var(--mm-accent-text)' }}>
-        {locked ? <CalendarClock className="w-4 h-4" /> : <Hourglass className="w-4 h-4" />}
-        {diff <= 0 ? (locked ? 'Opening now…' : 'Closed — you can no longer start') : locked ? 'You can start in' : 'Time left to START this assessment'}
+        {phase === 'before' ? <CalendarClock className="w-4 h-4" /> : <Hourglass className="w-4 h-4" />}
+        {syncing ? 'Opening now…' : label}
       </p>
-      {diff > 0 && (
+      {syncing ? (
+        <div className="flex items-center gap-3 py-2" style={{ color: MUTED }}>
+          <span className="w-5 h-5 rounded-full border-2 mm-spin" style={{ borderColor: LINE, borderTopColor: ACCENT }} />
+          <span className="text-sm font-semibold">Unlocking the assessment for you…</span>
+        </div>
+      ) : (
         <div className="flex gap-2.5">
           {days > 0 && <DigitBox value={days} label="Days" />}
           <DigitBox value={hours} label="Hrs" />
@@ -110,37 +135,116 @@ function Countdown({ target, locked }) {
   );
 }
 
+/* Where "now" sits between opening and closing, with both dates spelled out. */
+function WindowTimeline({ now, from, until, phase }) {
+  const fromMs = from ? new Date(from).getTime() : null;
+  const untilMs = until ? new Date(until).getTime() : null;
+  const pct = fromMs && untilMs && untilMs > fromMs ? Math.min(100, Math.max(0, ((now - fromMs) / (untilMs - fromMs)) * 100)) : phase === 'closed' ? 100 : 0;
+  const tone = phase === 'closed' ? 'var(--mm-muted)' : phase === 'open' ? 'var(--mm-ok)' : 'var(--mm-warn)';
+  const phaseLabel = phase === 'closed' ? 'Closed' : phase === 'open' ? 'Open now — you can start' : 'Not open yet';
+  const A = from ? fmtParts(from) : null;
+  const B = until ? fmtParts(until) : null;
+  const Cell = ({ title, part, align }) => (
+    <div className={align === 'right' ? 'text-right' : ''}>
+      <p className="text-[10px] font-extrabold uppercase tracking-wide" style={{ color: MUTED }}>{title}</p>
+      {part ? (
+        <>
+          <p className="font-display font-extrabold text-xl leading-tight tabular-nums">{part.time}</p>
+          <p className="text-xs" style={{ color: MUTED }}>{part.day}</p>
+        </>
+      ) : <p className="text-sm font-bold mt-1" style={{ color: MUTED }}>{title.startsWith('Available from') ? 'Already open' : 'No closing time'}</p>}
+    </div>
+  );
+  return (
+    <section className="rounded-3xl p-4 sm:p-5" style={mmCardStyle}>
+      <div className="flex flex-wrap items-center justify-between gap-2 mb-4">
+        <h3 className="font-display font-extrabold text-base">Assessment availability</h3>
+        <span className="inline-flex items-center gap-1.5 text-[11px] font-extrabold px-2.5 py-1 rounded-full" style={{ color: tone, background: tint(14) }}>
+          <span className="w-1.5 h-1.5 rounded-full" style={{ background: 'currentColor' }} />{phaseLabel}
+        </span>
+      </div>
+      <div className="grid grid-cols-2 gap-4">
+        <Cell title="Available from" part={A} />
+        <Cell title="Available until" part={B} align="right" />
+      </div>
+      {fromMs && untilMs && (
+        <div className="mt-4">
+          <div className="relative h-3 rounded-full" style={{ background: 'var(--mm-track)' }}>
+            <div className="h-full rounded-full" style={{ width: `${pct}%`, background: phase === 'closed' ? 'var(--mm-muted)' : ACCENT_GRAD, transition: 'width 1s linear' }} />
+            {phase !== 'closed' && <span className="absolute top-1/2 w-4 h-4 rounded-full -translate-y-1/2 -translate-x-1/2" style={{ left: `${pct}%`, background: '#fff', border: `3px solid ${ACCENT}` }} />}
+          </div>
+          <div className="flex justify-between text-[11px] mt-1.5" style={{ color: MUTED }}>
+            <span>Opens</span>
+            <span className="font-bold">Open for {fmtSpan(untilMs - fromMs)} in total</span>
+            <span>Closes</span>
+          </div>
+        </div>
+      )}
+    </section>
+  );
+}
+
 function InstructionsModal({ assessment, onClose, onStart, starting }) {
   const [data, setData] = useState(null);
   const [loading, setLoading] = useState(true);
+  const [syncing, setSyncing] = useState(false);
+  const now = useNow(1000);
+
+  const fetchInfo = useCallback(async () => {
+    const { data } = await api.get(`/assessment/student/assessments/${assessment.id}/instructions`);
+    return data;
+  }, [assessment.id]);
 
   useEffect(() => {
     let alive = true;
     (async () => {
-      try {
-        const { data } = await api.get(`/assessment/student/assessments/${assessment.id}/instructions`);
-        if (alive) setData(data);
-      } catch (err) {
-        toast.error(err.response?.data?.message || 'Failed to load assessment details');
-        onClose();
-      } finally {
-        if (alive) setLoading(false);
-      }
+      try { const d = await fetchInfo(); if (alive) setData(d); }
+      catch (err) { toast.error(err.response?.data?.message || 'Failed to load assessment details'); onClose(); }
+      finally { if (alive) setLoading(false); }
     })();
     return () => { alive = false; };
-  }, [assessment.id]); // eslint-disable-line
+  }, [fetchInfo]); // eslint-disable-line
 
-  const mColor = moduleColor(data?.module_name);
-  const countdownTarget = data ? (data.not_yet_available ? data.available_from : (!data.expired ? data.expires_at : null)) : null;
-  const blocked = data && (data.expired || data.not_yet_available || (data.attempts_left <= 0 && !data.in_progress_attempt_id));
-  const closes = data?.expires_at ? new Date(data.expires_at) : null;
+  /* Live sync: the moment the clock passes the opening (or closing) time, ask the
+     server again so the button unlocks by itself — no refresh, no reopening. */
+  const opensAt = data?.available_from ? new Date(data.available_from).getTime() : null;
+  const closesAt = data?.expires_at ? new Date(data.expires_at).getTime() : null;
+  const clientOpened = !!(data?.not_yet_available && opensAt && now >= opensAt);
+  const clientClosed = !!(data && !data.expired && closesAt && now >= closesAt);
+  const needsSync = clientOpened || clientClosed;
+
+  useEffect(() => {
+    if (!needsSync) { setSyncing(false); return undefined; }
+    let alive = true;
+    let tries = 0;
+    setSyncing(true);
+    const tick = async () => {
+      tries += 1;
+      try {
+        const d = await fetchInfo();
+        if (!alive) return;
+        const stillWaiting = (clientOpened && d.not_yet_available) || (clientClosed && !d.expired);
+        if (!stillWaiting || tries >= 40) { setData(d); setSyncing(false); return; }
+      } catch { /* keep trying quietly */ }
+      if (alive) setTimeout(tick, 1500);
+    };
+    tick();
+    return () => { alive = false; };
+  }, [needsSync, clientOpened, clientClosed, fetchInfo]);
+
+  const phase = !data ? 'before' : (data.expired || (clientClosed && !syncing)) ? 'closed' : (data.not_yet_available || (clientOpened && syncing)) ? 'before' : 'open';
+  const noAttempts = data && data.attempts_left <= 0 && !data.in_progress_attempt_id;
+  const canStart = data && phase === 'open' && !noAttempts && !syncing;
+  const countdownTarget = data ? (phase === 'before' ? data.available_from : phase === 'open' ? data.expires_at : null) : null;
+  const durationMs = (data?.duration_minutes || 0) * 60000;
+  const finishBy = durationMs ? new Date(now + durationMs) : null;
 
   let status = null;
   if (data) {
-    if (data.expired) status = { label: 'Expired', color: 'var(--mm-muted)' };
+    if (phase === 'closed') status = { label: 'Closed', color: 'var(--mm-muted)' };
     else if (data.in_progress_attempt_id) status = { label: 'In progress', color: 'var(--mm-warn)' };
-    else if (data.not_yet_available) status = { label: 'Starts soon', color: 'var(--mm-accent-text)' };
-    else if (data.attempts_left <= 0) status = { label: 'No attempts left', color: 'var(--mm-muted)' };
+    else if (phase === 'before') status = { label: 'Starts soon', color: 'var(--mm-accent-text)' };
+    else if (noAttempts) status = { label: 'No attempts left', color: 'var(--mm-muted)' };
     else status = { label: 'Ready to start', color: 'var(--mm-ok)' };
   }
 
@@ -148,11 +252,18 @@ function InstructionsModal({ assessment, onClose, onStart, starting }) {
     <div className="flex items-center justify-end gap-2.5">
       <button type="button" onClick={onClose} className="h-12 px-5 rounded-full text-sm font-extrabold"
         style={{ background: 'var(--mm-soft2)', color: INK, border: `1px solid ${LINE}` }}>Cancel</button>
-      <button type="button" onClick={() => onStart(data?.in_progress_attempt_id)} disabled={!data || starting || blocked}
+      <button type="button" onClick={() => onStart(data?.in_progress_attempt_id)} disabled={!canStart && !(data?.in_progress_attempt_id && phase !== 'closed')}
         className="h-12 px-7 rounded-full text-sm font-extrabold text-white inline-flex items-center gap-2 disabled:opacity-45 disabled:cursor-not-allowed transition hover:brightness-110"
-        style={{ background: ACCENT_GRAD, boxShadow: blocked ? 'none' : '0 14px 28px -14px #ea580c' }}>
-        <PlayCircle className="w-5 h-5" />
-        {data?.in_progress_attempt_id ? 'Resume Assessment' : data?.not_yet_available ? 'Not open yet' : data?.expired ? 'Closed' : 'Start Assessment'}
+        style={{ background: ACCENT_GRAD, boxShadow: canStart ? '0 14px 28px -14px #ea580c' : 'none' }}>
+        {syncing || starting
+          ? <span className="w-4 h-4 rounded-full border-2 mm-spin" style={{ borderColor: '#fff', borderTopColor: 'transparent' }} />
+          : <PlayCircle className="w-5 h-5" />}
+        {syncing ? 'Opening…'
+          : data?.in_progress_attempt_id && phase !== 'closed' ? 'Resume Assessment'
+          : phase === 'before' ? 'Not open yet'
+          : phase === 'closed' ? 'Closed'
+          : noAttempts ? 'No attempts left'
+          : 'Start Assessment'}
       </button>
     </div>
   );
@@ -160,12 +271,13 @@ function InstructionsModal({ assessment, onClose, onStart, starting }) {
   return (
     <MMSheet title={assessment.title} subtitle={data ? `${data.module_name} · ${data.teacher_name}` : null} onClose={onClose} maxWidth="max-w-2xl" footer={footer}>
       {loading || !data ? (
-        <div className="flex items-center justify-center py-20">
-          <span className="w-9 h-9 rounded-full border-4 animate-spin" style={{ borderColor: LINE, borderTopColor: ACCENT }} />
+        <div className="space-y-3.5" aria-busy="true" aria-label="Loading">
+          <MMSkel className="h-8 w-2/3" style={{ borderRadius: 99 }} />
+          <MMSkel className="h-28 w-full" style={{ borderRadius: 24 }} />
+          <MMSkel className="h-44 w-full" style={{ borderRadius: 24 }} />
         </div>
       ) : (
         <div className="space-y-3.5">
-          {/* Status + quick facts in one row */}
           <div className="flex flex-wrap items-center gap-2">
             <Pill color={status.color}>{status.label}</Pill>
             <span className="inline-flex items-center gap-1.5 text-xs font-bold px-3 py-1.5 rounded-full" style={{ background: 'var(--mm-soft)', border: `1px solid ${LINE}`, color: MUTED }}>
@@ -176,39 +288,42 @@ function InstructionsModal({ assessment, onClose, onStart, starting }) {
             </span>
           </div>
 
-          {countdownTarget && <Countdown target={countdownTarget} locked={data.not_yet_available} />}
+          {/* 1 — live countdown */}
+          {(countdownTarget || syncing) && <Countdown now={now} target={countdownTarget || data.available_from} phase={phase} syncing={syncing} />}
 
-          {/* The two clocks */}
-          <div className="grid sm:grid-cols-2 gap-3">
-            <div className="rounded-3xl p-4" style={{ background: 'rgba(245,158,11,0.10)', border: '1px solid rgba(245,158,11,0.28)' }}>
-              <p className="text-[11px] font-extrabold uppercase tracking-wide mb-1" style={{ color: 'var(--mm-warn)' }}>① Countdown above</p>
-              <p className="font-bold text-sm mb-1">How long it stays open</p>
-              <p className="text-xs leading-relaxed" style={{ color: MUTED }}>
-                {data.available_from ? <>Opens <strong style={{ color: INK }}>{fmtDate(data.available_from)}</strong>, </> : null}
-                {closes ? <>closes <strong style={{ color: INK }}>{fmtDate(closes)}</strong>. </> : 'no closing time. '}
-                Press Start before it closes.
-              </p>
-            </div>
-            <div className="rounded-3xl p-4" style={{ background: 'rgba(16,185,129,0.10)', border: '1px solid rgba(16,185,129,0.28)' }}>
-              <p className="text-[11px] font-extrabold uppercase tracking-wide mb-1" style={{ color: 'var(--mm-ok)' }}>② Your exam time</p>
-              <p className="font-bold text-sm mb-1">{data.duration_minutes} minutes to answer</p>
-              <p className="text-xs leading-relaxed" style={{ color: MUTED }}>
-                Starts only when you press Start. You get all {data.duration_minutes} minutes, even if ① runs out meanwhile.
-              </p>
-            </div>
-          </div>
+          {/* 2 — the dates, spelled out, with progress through the open period */}
+          <WindowTimeline now={now} from={data.available_from} until={data.expires_at} phase={phase} />
 
-          {data.instructions && (
+          {/* 3 — how long the student has once they press Start */}
+          <section className="rounded-3xl p-4 sm:p-5" style={{ background: 'rgba(16,185,129,0.10)', border: '1px solid rgba(16,185,129,0.28)' }}>
+            <div className="flex items-start gap-3">
+              <span className="w-11 h-11 rounded-2xl flex items-center justify-center flex-shrink-0" style={{ background: 'rgba(16,185,129,0.18)', color: 'var(--mm-ok)' }}><Clock className="w-5 h-5" /></span>
+              <div className="min-w-0">
+                <p className="text-[11px] font-extrabold uppercase tracking-wide" style={{ color: 'var(--mm-ok)' }}>Your exam time</p>
+                <p className="font-display font-extrabold text-2xl leading-tight">{fmtSpan(durationMs)}</p>
+                <p className="text-xs mt-1 leading-relaxed" style={{ color: MUTED }}>
+                  Your own timer starts only when you press Start, and you always get the full {fmtSpan(durationMs)} — even if the availability period above ends while you are answering.
+                </p>
+                {phase === 'open' && finishBy && (
+                  <p className="text-sm font-bold mt-2.5">
+                    If you start now, you can answer until <span style={{ color: 'var(--mm-ok)' }}>{fmtTime(finishBy)}</span>.
+                  </p>
+                )}
+              </div>
+            </div>
+          </section>
+
+          {data.instructions ? (
             <div className="rounded-3xl p-4 text-sm flex items-start gap-2.5" style={{ background: 'var(--mm-soft)', border: `1px solid ${LINE}` }}>
               <Info className="w-4 h-4 flex-shrink-0 mt-0.5" style={{ color: ACCENT }} />
               <p style={{ color: MUTED }}>{data.instructions}</p>
             </div>
+          ) : (
+            <p className="flex items-start gap-2 text-xs px-1" style={{ color: MUTED }}>
+              <AlertCircle className="w-4 h-4 flex-shrink-0 mt-px" style={{ color: 'var(--mm-warn)' }} />
+              It opens in full screen. Leaving the screen or switching tabs submits it automatically, and so does the timer running out.
+            </p>
           )}
-
-          <p className="flex items-start gap-2 text-xs px-1" style={{ color: MUTED }}>
-            <AlertCircle className="w-4 h-4 flex-shrink-0 mt-px" style={{ color: 'var(--mm-warn)' }} />
-            It opens in full screen. Leaving the screen or switching tabs submits it automatically, and so does the timer running out.
-          </p>
         </div>
       )}
     </MMSheet>
