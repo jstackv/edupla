@@ -24,7 +24,7 @@
  * AddAttemptModal instead — it's the lighter-weight, more direct action.
  *
  * API contract: POST /assessment/teacher/assessments/:id/share
- *   body: { duration_minutes, available_from, expires_at, max_attempts, instructions }
+ *   body: { duration_minutes, available_from, expires_at, max_attempts, shuffle_questions, instructions }
  */
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -32,7 +32,7 @@ import Modal from './MMModal';
 import { MMBtn } from './marksTheme';
 import api from '../../utils/api';
 import toast from 'react-hot-toast';
-import { Send, Loader2, Clock, CalendarClock, CalendarPlus, RotateCcw, FileText, Plus, Minus } from 'lucide-react';
+import { Send, Loader2, Clock, CalendarClock, CalendarPlus, RotateCcw, FileText, Plus, Minus, Shuffle } from 'lucide-react';
 
 /* Small +/- stepper — same pattern used in QuizBuilderModal, kept local
    to avoid a cross-file import for one tiny component. */
@@ -98,6 +98,8 @@ export default function ShareAssessmentModal({ assessment, onClose, onShared }) 
   const [instructions, setInstructions] = useState(
     assessment.instructions || t('shareAssessment.defaultInstructions')
   );
+  // On by default: every student gets their own question order, re-shuffled on each new attempt.
+  const [shuffleQuestions, setShuffleQuestions] = useState(assessment.shuffle_questions !== false);
   const [saving, setSaving] = useState(false);
 
   const handleShare = async () => {
@@ -112,6 +114,7 @@ export default function ShareAssessmentModal({ assessment, onClose, onShared }) 
         available_from: availableFrom ? new Date(availableFrom).toISOString() : null,
         expires_at: expiresAt ? new Date(expiresAt).toISOString() : null,
         max_attempts: Number(maxAttempts) || 1,
+        shuffle_questions: shuffleQuestions,
         instructions,
       });
       toast.success(t('shareAssessment.sharedWith', { class: assessment.class_id?.name || t('shareAssessment.theClass') }));
@@ -171,6 +174,24 @@ export default function ShareAssessmentModal({ assessment, onClose, onShared }) 
           </label>
           <Stepper value={maxAttempts} onChange={setMaxAttempts} min={1} step={1} className="w-full" title={t('shareAssessment.attemptsTitle')} />
           <p className="text-xs mt-1.5" style={{ color: 'var(--text-secondary)' }}>{t('shareAssessment.attemptsNote')}</p>
+        </div>
+
+        <div className="qm-field-group" style={{ '--qm-accent': '#c2410c' }}>
+          <button type="button" role="switch" aria-checked={shuffleQuestions} onClick={() => setShuffleQuestions(v => !v)}
+            className="w-full flex items-center gap-3 text-left p-3.5 rounded-2xl transition"
+            style={{ background: shuffleQuestions ? 'rgba(234,88,12,0.08)' : 'var(--mm-soft)', border: `1px solid ${shuffleQuestions ? 'rgba(234,88,12,0.45)' : 'var(--mm-line)'}` }}>
+            <span className="w-9 h-9 rounded-xl flex items-center justify-center flex-shrink-0"
+              style={shuffleQuestions ? { background: 'linear-gradient(135deg, #ea580c, #c2410c)', color: '#fff' } : { background: 'var(--mm-soft2)', color: 'var(--mm-muted)' }}>
+              <Shuffle className="w-4 h-4" />
+            </span>
+            <span className="flex-1 min-w-0">
+              <span className="block text-sm font-bold" style={{ color: 'var(--text-primary)' }}>{t('shareAssessment.shuffleLabel')}</span>
+              <span className="block text-xs mt-0.5" style={{ color: 'var(--text-secondary)' }}>{shuffleQuestions ? t('shareAssessment.shuffleOnNote') : t('shareAssessment.shuffleOffNote')}</span>
+            </span>
+            <span className="relative w-11 h-6 rounded-full flex-shrink-0 transition-colors" style={{ background: shuffleQuestions ? '#ea580c' : 'var(--mm-track)' }}>
+              <span className="absolute top-0.5 w-5 h-5 rounded-full bg-white transition-all" style={{ left: shuffleQuestions ? 22 : 2, boxShadow: '0 2px 6px rgba(0,0,0,0.3)' }} />
+            </span>
+          </button>
         </div>
 
         <div className="qm-field-group" style={{ '--qm-accent': '#c2410c' }}>

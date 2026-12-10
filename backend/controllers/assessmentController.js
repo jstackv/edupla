@@ -1,5 +1,6 @@
 const { Course, Assessment, Mark, Class, User, AssessmentSubmission, AssessmentQuestion, AssessmentAttempt, DisciplineRecord, DisciplineMark } = require('../models/db');
 const mongoose = require('mongoose');
+const crypto = require('crypto');
 const XLSX = require('xlsx');
 const { parseMarksFile } = require('../utils/marksFileParser');
 const ExcelJS = require('exceljs');
@@ -2787,12 +2788,46 @@ exports.studentGetCourses = async (req, res) => {
    ═══════════════════════════════════════════════════════════════════════ */
 
 function shuffleArray(arr) {
+  // Fisher–Yates with a cryptographic RNG (Math.random is predictable and
+  // slightly biased — not good enough for exam ordering).
   const a = [...arr];
   for (let i = a.length - 1; i > 0; i--) {
-    const j = Math.floor(Math.random() * (i + 1));
+    const j = crypto.randomInt(i + 1);
     [a[i], a[j]] = [a[j], a[i]];
   }
   return a;
+}
+
+/* Question order for ONE new attempt of ONE student.
+   - Every student gets their own order (not just when several attempts are allowed).
+   - Every new attempt gets a different order from that student's previous attempt:
+     the opening question is always changed, so the two orders can never be equal.
+   - The opening question is spread across the class: among the questions that
+     are allowed to open, we prefer the one that the fewest classmates opened
+     with so far, so two students rarely start on the same question.
+   Teachers can switch all of this off per assessment (shuffle_questions: false),
+   in which case everyone gets the order the teacher built. */
+async function orderQuestionsForAttempt(assessment, questions, studentId) {
+  if (assessment.shuffle_questions === false || questions.length < 2) return questions;
+
+  const prev = await AssessmentAttempt.findOne({ assessment_id: assessment._id, student_id: studentId })
+    .sort({ attempt_number: -1 }).select('question_order').lean();
+  const prevFirst = prev?.question_order?.[0] ? String(prev.question_order[0]) : null;
+
+  // How often each question has already been the opening question (this assessment, all students).
+  const firsts = await AssessmentAttempt.find({ assessment_id: assessment._id, voided: { $ne: true } })
+    .select({ question_order: { $slice: 1 } }).lean();
+  const openedWith = {};
+  firsts.forEach(a => { const f = a.question_order?.[0]; if (f) openedWith[String(f)] = (openedWith[String(f)] || 0) + 1; });
+
+  // Allowed openers: anything except the previous attempt's opener (always possible: ≥ 2 questions).
+  const allowed = questions.filter(q => String(q._id) !== prevFirst);
+  const least = Math.min(...allowed.map(q => openedWith[String(q._id)] || 0));
+  const candidates = allowed.filter(q => (openedWith[String(q._id)] || 0) === least);
+  const first = candidates[crypto.randomInt(candidates.length)];
+
+  const rest = shuffleArray(questions.filter(q => String(q._id) !== String(first._id)));
+  return [first, ...rest];
 }
 
 function normStr(s) { return (s ?? '').toString().trim().toLowerCase(); }
@@ -4817,9 +4852,9 @@ exports.studentStartAttempt = async (req, res) => {
     const questions = await AssessmentQuestion.find({ assessment_id: assessment._id }).sort({ order: 1 }).lean();
     if (!questions.length) return res.status(400).json({ message: 'This assessment has no questions yet.' });
 
-    // Shuffle only matters (and only needs to differ per attempt) when more
-    // than one attempt is allowed.
-    const ordered = myMaxAttempts > 1 ? shuffleArray(questions) : questions;
+    // Each student gets their own order, and a fresh one on every new attempt
+    // (unless the teacher turned shuffling off for this assessment).
+    const ordered = await orderQuestionsForAttempt(assessment, questions, req.user.id);
 
     const now = new Date();
     const dueAt = new Date(now.getTime() + (assessment.duration_minutes || 30) * 60000);
