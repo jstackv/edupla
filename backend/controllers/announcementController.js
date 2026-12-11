@@ -6,10 +6,11 @@ const { createInAppNotification, getTeacherEmail } = require('../services/notifi
 const getAnnouncements = async (req, res) => {
   try {
     const { search = '', page = 1, limit = 10, classId } = req.query;
-    const skip = (page - 1) * limit;
+    const skip = (Math.max(parseInt(page) || 1, 1) - 1) * (parseInt(limit) || 10);
     const userId = new mongoose.Types.ObjectId(req.session.user.id);
     const role = req.session.user.role;
-    const searchRegex = new RegExp(search, 'i');
+    // Escape the search text so characters like ( or [ can't break the query.
+    const searchRegex = new RegExp(String(search).replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'i');
 
     let filter;
     if (role === 'teacher') {
@@ -28,6 +29,9 @@ const getAnnouncements = async (req, res) => {
       };
     }
 
+    // The total lets the page show pagination (it used to count only the current page).
+    const total = await Announcement.countDocuments(filter);
+
     const announcements = await Announcement.find(filter)
       .sort({ created_at: -1 })
       .skip(skip)
@@ -42,7 +46,7 @@ const getAnnouncements = async (req, res) => {
       teacher_name: a.teacher_id?.name,
     }));
 
-    res.json({ announcements: result, page: parseInt(page), limit: parseInt(limit) });
+    res.json({ announcements: result, total, page: parseInt(page), limit: parseInt(limit) });
   } catch (err) { res.status(500).json({ message: err.message }); }
 };
 

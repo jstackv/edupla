@@ -1,3 +1,8 @@
+/**
+ * Student → Announcements. Letters from the teachers of the student's classes,
+ * in EDUPLA's My Marks look: page card, orange accents, search + class filter,
+ * letter-shaped loading skeletons and a friendly empty state.
+ */
 import { useState, useEffect, useCallback, useRef } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
@@ -5,7 +10,27 @@ import api from '../../utils/api';
 import toast from 'react-hot-toast';
 import Pagination from '../../components/common/Pagination';
 import AnnouncementLetter from '../../components/common/AnnouncementLetter';
-import { Search, Megaphone } from 'lucide-react';
+import { Search, Megaphone, X, ChevronDown, Filter } from 'lucide-react';
+import { ACCENT_GRAD, INK, MUTED, LINE, MM_THEME_CSS, mmCardStyle, MMSkel } from '../../components/common/marksTheme';
+
+const PAGE_SIZE = 10;
+
+function LetterSkeleton() {
+  return (
+    <div className="rounded-3xl overflow-hidden" style={mmCardStyle} aria-hidden>
+      <div style={{ height: 4, background: 'var(--mm-soft2)' }} />
+      <div className="p-5 sm:p-8 space-y-4">
+        <div className="flex items-center justify-between gap-4">
+          <div className="flex items-center gap-3"><MMSkel className="w-11 h-11" style={{ borderRadius: 16 }} /><div><MMSkel className="h-5 w-24 mb-2" /><MMSkel className="h-3 w-32" /></div></div>
+          <MMSkel className="h-4 w-28" />
+        </div>
+        <MMSkel className="h-7 w-2/3" />
+        <div className="flex gap-2"><MMSkel className="h-8 w-44" style={{ borderRadius: 99 }} /><MMSkel className="h-8 w-52" style={{ borderRadius: 99 }} /></div>
+        <MMSkel className="h-4 w-full" /><MMSkel className="h-4 w-11/12" /><MMSkel className="h-4 w-4/5" />
+      </div>
+    </div>
+  );
+}
 
 export default function StudentAnnouncements() {
   const { t } = useTranslation();
@@ -23,11 +48,11 @@ export default function StudentAnnouncements() {
   const fetchAnnouncements = useCallback(async () => {
     setLoading(true);
     try {
-      const params = { search, page, limit: 10 };
+      const params = { search, page, limit: PAGE_SIZE };
       if (filterClass) params.classId = filterClass;
       const res = await api.get('/announcements', { params });
       setAnnouncements(res.data.announcements || []);
-      setTotal(res.data.announcements?.length || 0);
+      setTotal(res.data.total ?? res.data.announcements?.length ?? 0);
     } catch { toast.error(t('announcementsPage.loadFailed')); }
     finally { setLoading(false); }
   }, [search, page, filterClass]);
@@ -51,112 +76,78 @@ export default function StudentAnnouncements() {
     return () => clearTimeout(timer);
   }, [flashId, loading, announcements]);
 
+  const filtered = !!(search || filterClass);
+
   return (
-    <div className="space-y-5">
-      <style>{`
-        @keyframes fadeSlideUp {
-          from { opacity: 0; transform: translateY(14px); }
-          to   { opacity: 1; transform: translateY(0); }
-        }
-        @keyframes shimmer {
-          from { background-position: -400px 0; }
-          to   { background-position: 400px 0; }
-        }
-        @keyframes pulseRing {
-          0%   { box-shadow: 0 0 0 2px #c2410c, 0 8px 24px rgba(194, 65, 12,0.35); }
-          50%  { box-shadow: 0 0 0 5px rgba(194, 65, 12,0.15), 0 8px 30px rgba(194, 65, 12,0.45); }
-          100% { box-shadow: 0 0 0 2px #c2410c, 0 8px 24px rgba(194, 65, 12,0.35); }
-        }
-        @keyframes floatIcon {
-          0%, 100% { transform: translateY(0) rotate(0deg); }
-          50%      { transform: translateY(-6px) rotate(-4deg); }
-        }
-        @keyframes iconPop {
-          0%   { transform: scale(0.6) rotate(-10deg); opacity: 0; }
-          100% { transform: scale(1) rotate(0deg); opacity: 1; }
-        }
-        .ann-header-icon { animation: iconPop 0.5s cubic-bezier(0.34,1.56,0.64,1); }
-        .ann-fade-in { animation: fadeSlideUp 0.45s cubic-bezier(0.16,1,0.3,1) both; }
-        .ann-skeleton {
-          background: linear-gradient(90deg, rgba(148,163,184,0.12) 0%, rgba(148,163,184,0.25) 50%, rgba(148,163,184,0.12) 100%);
-          background-size: 800px 100%;
-          animation: shimmer 1.6s linear infinite;
-        }
-        .ann-flash { animation: pulseRing 1.4s ease-in-out infinite; }
-        .ann-empty-icon { animation: floatIcon 3.5s ease-in-out infinite; }
-        .ann-card {
-          transition: transform 0.25s cubic-bezier(0.16,1,0.3,1), box-shadow 0.25s ease, border-color 0.25s ease;
-        }
-        .ann-card:hover { transform: translateY(-3px); }
-        .ann-icon-wrap { transition: transform 0.3s cubic-bezier(0.34,1.56,0.64,1); }
-        .ann-card:hover .ann-icon-wrap { transform: rotate(-8deg) scale(1.08); }
-        @media (prefers-reduced-motion: reduce) {
-          .ann-header-icon, .ann-fade-in, .ann-skeleton, .ann-flash, .ann-empty-icon, .ann-card, .ann-icon-wrap {
-            animation: none !important; transition: none !important;
-          }
-        }
-      `}</style>
+    <div className="mm-root rounded-[2rem] p-3 sm:p-5" style={{ background: 'var(--mm-page)', color: INK }}>
+      <style>{MM_THEME_CSS}</style>
 
-      <div className="flex items-center gap-3">
-        <div className="ann-header-icon w-11 h-11 rounded-2xl bg-gradient-to-br from-orange-500 to-primary-500 flex items-center justify-center flex-shrink-0 shadow-soft">
-          <Megaphone className="w-5 h-5 text-white" />
+      {/* Header */}
+      <header className="flex items-center gap-3 px-1 pt-1 mb-4">
+        <span className="w-11 h-11 rounded-2xl flex items-center justify-center text-white flex-shrink-0" style={{ background: ACCENT_GRAD, boxShadow: '0 12px 24px -14px #ea580c' }}><Megaphone className="w-5 h-5" /></span>
+        <div className="min-w-0 flex-1">
+          <h1 className="font-display font-extrabold text-2xl sm:text-3xl leading-tight">{t('announcementsPage.title')}</h1>
+          <p className="text-sm" style={{ color: MUTED }}>{t('announcementsPage.subtitle')}</p>
         </div>
-        <div>
-          <h2 className="font-display font-bold text-lg" style={{ color: 'var(--text-primary)' }}>{t('announcementsPage.title')}</h2>
-          <p className="text-sm text-muted">{t('announcementsPage.subtitle')}</p>
-        </div>
-      </div>
+        {!loading && total > 0 && (
+          <span className="hidden sm:inline-flex items-center text-xs font-extrabold px-3.5 py-2 rounded-full flex-shrink-0"
+            style={{ color: 'var(--mm-accent-text)', background: 'rgba(234,88,12,0.10)', border: '1px solid rgba(234,88,12,0.25)' }}>{total}</span>
+        )}
+      </header>
 
-      {/* Filters */}
-      <div className="flex flex-col sm:flex-row gap-3">
-        <div className="relative flex-1 group">
-          <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted transition-colors group-focus-within:text-primary-500" />
+      {/* Search + class filter */}
+      <div className="rounded-3xl p-3 sm:p-4 mb-4 flex flex-col sm:flex-row gap-3" style={mmCardStyle}>
+        <div className="relative flex-1 min-w-0">
+          <Search className="w-4 h-4 absolute left-4 top-1/2 -translate-y-1/2 pointer-events-none" style={{ color: MUTED }} />
           <input value={search} onChange={e => { setSearch(e.target.value); setPage(1); }}
-            className="input-field pl-10 transition-shadow duration-200 focus:shadow-soft" placeholder={t('announcementsPage.searchPlaceholder')} />
+            placeholder={t('announcementsPage.searchPlaceholder')} aria-label={t('announcementsPage.searchPlaceholder')}
+            className="mm-field w-full pl-11 pr-10 h-12 rounded-full text-sm" style={{ background: 'var(--mm-soft)', border: `1px solid ${LINE}`, color: INK }} />
+          {search && (
+            <button type="button" onClick={() => { setSearch(''); setPage(1); }} aria-label="Clear search"
+              className="absolute right-3 top-1/2 -translate-y-1/2 w-6 h-6 rounded-full flex items-center justify-center" style={{ background: 'var(--mm-soft2)' }}>
+              <X className="w-3.5 h-3.5" style={{ color: MUTED }} />
+            </button>
+          )}
         </div>
-        <select value={filterClass} onChange={e => { setFilterClass(e.target.value); setPage(1); }}
-          className="input-field sm:w-44 transition-shadow duration-200 focus:shadow-soft">
-          <option value="">{t('announcementsPage.allClasses')}</option>
-          {classes.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}
-        </select>
+        <div className="relative sm:w-60 flex-shrink-0">
+          <Filter className="w-4 h-4 absolute left-4 top-1/2 -translate-y-1/2 pointer-events-none" style={{ color: MUTED }} />
+          <select value={filterClass} onChange={e => { setFilterClass(e.target.value); setPage(1); }} aria-label={t('announcementsPage.allClasses')}
+            className="mm-field appearance-none w-full h-12 rounded-full pl-11 pr-10 text-sm font-bold cursor-pointer" style={{ background: 'var(--mm-soft)', border: `1px solid ${LINE}`, color: INK }}>
+            <option value="">{t('announcementsPage.allClasses')}</option>
+            {classes.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}
+          </select>
+          <ChevronDown className="w-4 h-4 absolute right-4 top-1/2 -translate-y-1/2 pointer-events-none" style={{ color: MUTED }} />
+        </div>
       </div>
 
       {/* Announcements */}
       {loading ? (
-        <div className="space-y-4">
-          {[...Array(3)].map((_, i) => (
-            <div key={i} className="card">
-              <div className="flex items-start gap-4">
-                <div className="ann-skeleton w-10 h-10 rounded-xl flex-shrink-0" />
-                <div className="flex-1 space-y-2">
-                  <div className="ann-skeleton h-4 w-1/3 rounded-md" />
-                  <div className="ann-skeleton h-3 w-full rounded-md" />
-                  <div className="ann-skeleton h-3 w-4/5 rounded-md" />
-                  <div className="ann-skeleton h-3 w-20 rounded-md mt-3" />
-                </div>
-              </div>
-            </div>
-          ))}
-        </div>
+        <div className="space-y-4" aria-busy="true" aria-label="Loading"><LetterSkeleton /><LetterSkeleton /></div>
       ) : announcements.length === 0 ? (
-        <div className="card text-center py-16">
-          <Megaphone className="ann-empty-icon w-12 h-12 mx-auto mb-3 text-muted opacity-30" />
-          <p className="font-semibold mb-1" style={{ color: 'var(--text-primary)' }}>{t('announcementsPage.noAnnouncements')}</p>
-          <p className="text-sm text-muted">{t('announcementsPage.noAnnouncementsDesc')}</p>
+        <div className="rounded-3xl py-16 px-6 text-center" style={mmCardStyle}>
+          <span className="w-16 h-16 rounded-3xl mx-auto mb-4 flex items-center justify-center" style={{ background: 'rgba(234,88,12,0.10)', color: 'var(--mm-accent-text)' }}>
+            <Megaphone className="w-8 h-8" />
+          </span>
+          <p className="font-display font-extrabold text-lg">{t('announcementsPage.noAnnouncements')}</p>
+          <p className="text-sm mt-1 max-w-md mx-auto" style={{ color: MUTED }}>{t('announcementsPage.noAnnouncementsDesc')}</p>
+          {filtered && (
+            <button type="button" onClick={() => { setSearch(''); setFilterClass(''); setPage(1); }} className="mm-chip-btn mt-5">
+              <X className="w-3.5 h-3.5" /> Clear filters
+            </button>
+          )}
         </div>
       ) : (
         <div className="space-y-4">
           {announcements.map((a, i) => (
-            <div key={a.id} ref={el => { itemRefs.current[a.id] = el; }} className="ann-fade-in"
-              style={{ animationDelay: `${Math.min(i, 8) * 70}ms` }}>
+            <div key={a.id} ref={el => { itemRefs.current[a.id] = el; }} className="mm-rise" style={{ animationDelay: `${Math.min(i, 8) * 60}ms` }}>
               <AnnouncementLetter announcement={a} flash={flashId === a.id} forceOpen={flashId === a.id} />
             </div>
           ))}
         </div>
       )}
 
-      {total > 10 && (
-        <Pagination page={page} totalPages={Math.ceil(total / 10)} onPageChange={setPage} />
+      {total > PAGE_SIZE && (
+        <div className="mt-5"><Pagination page={page} totalPages={Math.ceil(total / PAGE_SIZE)} onPageChange={setPage} /></div>
       )}
     </div>
   );

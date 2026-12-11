@@ -2458,7 +2458,6 @@ export default function AdminAssessments() {
             const duplicate = formatOk && academicYears.some(y => y.name === trimmed);
             return (
               <div
-                onClick={e => { if (e.target === e.currentTarget && !academicYearBusy) { setShowYearModal(false); setNewYearName(''); } }}
                 style={{ position: 'fixed', inset: 0, zIndex: 9999, background: 'rgba(8,11,20,0.72)', backdropFilter: 'blur(8px)', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 20, animation: 'ayOverlayIn 0.18s ease' }}
               >
                 <div style={{
@@ -2781,7 +2780,7 @@ export default function AdminAssessments() {
             };
 
             return (
-              <div onClick={e => { if (e.target === e.currentTarget) closeModuleModal(); }} style={{ position: 'fixed', inset: 0, zIndex: 9999, background: 'rgba(0,0,0,0.65)', backdropFilter: 'blur(8px)', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 20 }}>
+              <div style={{ position: 'fixed', inset: 0, zIndex: 9999, background: 'rgba(0,0,0,0.65)', backdropFilter: 'blur(8px)', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 20 }}>
                 <div style={{ width: 780, maxWidth: '100%', maxHeight: '90vh', overflowY: 'auto', borderRadius: 20, background: dark ? '#171717' : '#fff', border: `1px solid ${dark ? '#1e2535' : '#e5e7eb'}`, padding: 0, boxShadow: '0 32px 80px rgba(0,0,0,0.4)' }}>
 
                   {/* Header */}
@@ -3236,7 +3235,7 @@ export default function AdminAssessments() {
 
       {/* ══════════ COURSE MODAL ══════════ */}
       {showCourseModal && (
-        <div onClick={e => { if (e.target === e.currentTarget) setShowCourseModal(false); }} style={{ position: 'fixed', inset: 0, zIndex: 9999, background: 'rgba(0,0,0,0.65)', backdropFilter: 'blur(8px)', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 16 }}>
+        <div style={{ position: 'fixed', inset: 0, zIndex: 9999, background: 'rgba(0,0,0,0.65)', backdropFilter: 'blur(8px)', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 16 }}>
           <div style={{ width: 560, maxWidth: '100%', borderRadius: 22, background: dark ? '#171717' : '#fff', border: `1px solid ${dark ? '#1e2535' : '#e5e7eb'}`, padding: isMobile ? 18 : 30, boxShadow: '0 32px 80px rgba(0,0,0,0.4)', maxHeight: '90vh', overflowY: 'auto' }}>
             {/* Modal header */}
             <div style={{ display: 'flex', alignItems: 'center', gap: 12, marginBottom: 22 }}>

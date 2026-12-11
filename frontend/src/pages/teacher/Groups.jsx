@@ -473,7 +473,6 @@ function MembersModal({ group, onClose }) {
 
   return (
     <div
-      onClick={e => { if (e.target === e.currentTarget) onClose(); }}
       className="fast-modal-backdrop"
     >
       <div onClick={e => e.stopPropagation()} className="fast-modal-sheet" style={{ maxWidth: 400 }}>
@@ -683,7 +682,7 @@ function ManageMembersModal({ group, onClose, onChanged }) {
   };
 
   return (
-    <div onClick={e => { if (e.target === e.currentTarget) onClose(); }} className="fast-modal-backdrop">
+    <div className="fast-modal-backdrop">
       <div onClick={e => e.stopPropagation()} className="fast-modal-sheet" style={{ maxWidth: 460, maxHeight: 'min(88vh, calc(100vh - 64px))' }}>
         <div style={{ height: 4, background: `linear-gradient(90deg, ${a}, ${b})`, flexShrink: 0 }} />
         {/* Header */}
@@ -1915,7 +1914,6 @@ function LeaderDmPanel({ groupId, myId, peerName, onClose }) {
 
   return (
     <div
-      onClick={e => { if (e.target === e.currentTarget) onClose(); }}
       className="fixed inset-0 z-50 flex items-center justify-center p-4"
       style={{ background: 'rgba(0,0,0,0.45)', backdropFilter: 'blur(8px)', animation: 'fastModalBackdropIn 0.12s ease both' }}>
       <div className="w-full flex flex-col rounded-2xl overflow-hidden shadow-2xl" style={{ maxWidth: 440, height: '70vh', background: 'var(--card-bg)', animation: 'fastModalSheetIn 0.18s cubic-bezier(0.34,1.56,0.64,1) both' }}>

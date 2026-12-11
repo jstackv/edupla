@@ -98,7 +98,6 @@ function LogoutModal({ open, onConfirm, onCancel, dark, userName }) {
       background: 'rgba(0,0,0,0.6)', backdropFilter: 'blur(8px)',
       animation: 'fadeInOverlay 0.18s ease',
     }}
-      onClick={(e) => { if (e.target === e.currentTarget) onCancel(); }}
     >
       <style>{`
         @keyframes fadeInOverlay { from { opacity: 0 } to { opacity: 1 } }

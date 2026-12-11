@@ -89,6 +89,36 @@ export const MM_THEME_CSS = `
 .mm-spin { animation: mmSpin .8s linear infinite; }
 .mm-noscroll { scrollbar-width: none; -ms-overflow-style: none; }
 .mm-noscroll::-webkit-scrollbar { display: none; }
+
+/* ── EDUPLA-orange interactive states (chips, icon buttons, big CTAs, cards) ── */
+.mm-chip-btn {
+  display: inline-flex; align-items: center; gap: .4rem; padding: .5rem .95rem; border-radius: 9999px;
+  font-size: 12px; font-weight: 700; cursor: pointer; color: var(--mm-ink);
+  background: var(--mm-soft); border: 1px solid var(--mm-line);
+  transition: transform .18s ease, background .18s ease, border-color .18s ease, color .18s ease, box-shadow .18s ease;
+}
+.mm-chip-btn:hover { transform: translateY(-2px); background: rgba(234,88,12,0.12); border-color: rgba(234,88,12,0.55); color: var(--mm-accent-text); box-shadow: 0 12px 22px -16px #ea580c; }
+.mm-chip-btn:active { transform: scale(0.97); }
+.mm-chip-btn:focus-visible, .mm-icon-btn:focus-visible, .mm-cta:focus-visible { outline: 2px solid #ea580c; outline-offset: 2px; }
+.mm-icon-btn {
+  width: 36px; height: 36px; border-radius: 12px; display: inline-flex; align-items: center; justify-content: center; cursor: pointer;
+  background: var(--mm-soft); border: 1px solid var(--mm-line); color: var(--mm-muted);
+  transition: background .18s ease, border-color .18s ease, color .18s ease, transform .18s ease;
+}
+.mm-icon-btn:hover { background: rgba(234,88,12,0.12); border-color: rgba(234,88,12,0.55); color: var(--mm-accent-text); transform: translateY(-1px); }
+.mm-icon-btn.danger:hover { background: rgba(239,68,68,0.12); border-color: rgba(239,68,68,0.5); color: var(--mm-bad); }
+.mm-cta {
+  display: inline-flex; align-items: center; justify-content: center; gap: .5rem; height: 46px; padding: 0 1.4rem; border-radius: 9999px;
+  font-size: 14px; font-weight: 800; color: #fff; cursor: pointer; border: none;
+  background: linear-gradient(135deg, #ea580c, #c2410c); box-shadow: 0 14px 28px -14px #ea580c;
+  transition: transform .18s ease, box-shadow .18s ease, filter .18s ease;
+}
+.mm-cta:hover:not(:disabled) { transform: translateY(-2px); filter: brightness(1.08); box-shadow: 0 20px 34px -14px #ea580c; }
+.mm-cta:active:not(:disabled) { transform: scale(0.98); }
+.mm-cta:disabled { opacity: .6; cursor: not-allowed; }
+.mm-ann-card { transition: transform .22s ease, border-color .22s ease, box-shadow .22s ease; }
+.mm-ann-card:hover { transform: translateY(-2px); border-color: rgba(234,88,12,0.4) !important; }
+@media (prefers-reduced-motion: reduce) { .mm-chip-btn:hover, .mm-icon-btn:hover, .mm-cta:hover:not(:disabled), .mm-ann-card:hover { transform: none; } }
 .mm-lift { transition: transform .18s ease, border-color .18s ease, box-shadow .18s ease; }
 .mm-lift:hover { transform: translateY(-3px); border-color: rgba(234,88,12,0.45) !important; }
 @media (prefers-reduced-motion: reduce) { .mm-spin { animation: none; } .mm-lift:hover { transform: none; } }
@@ -124,7 +154,6 @@ export function MMSheet({ title, subtitle, onClose, children, footer, maxWidth =
     <div
       className="mm-root fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-5"
       style={{ background: 'rgba(0,0,0,0.6)', backdropFilter: 'blur(6px)', ...(hidden ? { display: 'none' } : {}) }}
-      onClick={(e) => { if (e.target === e.currentTarget) onClose?.(); }}
     >
       <style>{MM_THEME_CSS}</style>
       <div className={`mm-rise w-full ${maxWidth} max-h-[94vh] flex flex-col rounded-[2rem] overflow-hidden`}

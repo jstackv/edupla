@@ -53,7 +53,6 @@ export default function Modal({ isOpen, onClose, title, children, size = 'md', i
         '--qm-accent': accentColor, '--qm-accent-2': accentColor2,
         ...(hidden ? { display: 'none' } : {}),
       }}
-      onClick={e => { if (e.target === e.currentTarget) onClose?.(); }}
     >
       <div className="qm2-orb-field" aria-hidden="true">
         <span className="qm2-orb qm2-orb-1" />

@@ -340,7 +340,7 @@ function ReportModal({ modules, term, year, onClose }) {
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-6"
       style={{ background: 'rgba(0,0,0,0.72)', backdropFilter: 'blur(4px)' }}
-      onMouseDown={(e) => { if (e.target === e.currentTarget) onClose(); }}>
+      >
       <div role="dialog" aria-modal="true" aria-label={`${term} report`}
         className="w-full max-w-3xl max-h-[92vh] flex flex-col rounded-3xl overflow-hidden"
         style={{ background: 'var(--mm-modal)', border: `1px solid ${LINE}`, boxShadow: 'var(--mm-modal-shadow)', color: INK }}>

@@ -29,7 +29,7 @@ const SIGNOFF_ENDING = /(regards|sincerely|yours|best wishes|cordialement|bien [
 const WARNING_EMOJI = /[⚠❗‼🚨⛔🚫]/u;
 const WARNING_HEAD = /^(important|note|warning|attention|reminder|notice|nb|n\.b|remarque|rappel|icyitonderwa|ibuka)\b/i;
 const FACT_EMOJI = /[⏰⏳📅🗓🕒🕐🕑🕓🕔🕕📆📍]/u;
-const FACT_HEAD = /(deadline|due\s*date|due|date|time|venue|location|when|where|schedule|room|duration|period|[ée]ch[ée]ance|date limite|heure|lieu|salle|p[ée]riode|itariki|igihe|ahantu|isaha)/i;
+const FACT_HEAD = /(deadline|due\s*date|due|date|time|venue|location|when|where|schedule|room|duration|dur[ée]e|period|[ée]ch[ée]ance|date limite|heure|lieu|salle|p[ée]riode|itariki|igihe|ahantu|isaha)/i;
 const STEPS_HEAD = /(how to|steps?|instructions?|procedure|process|follow|guide|comment|consignes?|[ée]tapes?|uko|amabwiriza)/i;
 
 const isBullet = (line) => /^\s*[-*•–]\s+/.test(line);

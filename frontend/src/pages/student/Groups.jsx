@@ -1407,7 +1407,7 @@ function NewMessagePicker({ classes, onPick, onPickTeacher, onClose }) {
     : classmates.filter(c => c.name.toLowerCase().includes(q));
 
   return (
-    <div onClick={e => { if (e.target === e.currentTarget) onClose(); }} className="fast-modal-backdrop">
+    <div className="fast-modal-backdrop">
       <div onClick={e => e.stopPropagation()} className="fast-modal-sheet" style={{ maxWidth: 420 }}>
         <div style={{ padding: '16px 18px 10px', display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
           <h3 style={{ fontWeight: 800, fontSize: 15, color: 'var(--text-primary)' }}>New message</h3>

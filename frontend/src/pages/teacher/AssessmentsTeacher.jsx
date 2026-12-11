@@ -1628,7 +1628,6 @@ export default function TeacherAssessments() {
 
       {showModal && (
         <div
-          onClick={e => { if (e.target === e.currentTarget) setShowModal(false); }}
           style={{ position: 'fixed', inset: 0, zIndex: 9999, background: 'rgba(8,11,20,0.75)', backdropFilter: 'blur(10px)', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 20, animation: 'fadeIn 0.18s ease' }}
         >
           <div className="ta-card-enter" style={{ width: 540, borderRadius: 24, background: dark ? '#171717' : '#fff', border: `1px solid ${dark ? '#232a3d' : '#e5e7eb'}`, padding: 0, boxShadow: `0 40px 90px rgba(6,10,20,0.5), 0 0 0 1px ${T.navy}14`, maxHeight: '90vh', overflow: 'hidden', display: 'flex', flexDirection: 'column' }}>
@@ -1839,7 +1838,6 @@ export default function TeacherAssessments() {
       ══════════════════════════════════════════════════════════ */}
       {(marksModal || marksLoading) && (
         <div
-          onClick={e => { if (e.target === e.currentTarget) setMarksModal(null); }}
           style={{ position: 'fixed', inset: 0, zIndex: 9999, background: 'rgba(8,11,20,0.7)', backdropFilter: 'blur(8px)', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 20, animation: 'fadeIn 0.18s ease' }}
         >
           <div className="mm-root ta-card-enter" style={{ width: 760, maxWidth: '100%', maxHeight: '90vh', display: 'flex', flexDirection: 'column', borderRadius: 28, background: 'var(--mm-modal)', color: 'var(--mm-ink)', border: '1px solid var(--mm-line)', boxShadow: 'var(--mm-modal-shadow)', overflow: 'hidden' }}>
@@ -2043,7 +2041,7 @@ export default function TeacherAssessments() {
           BULK ENTRY — opened from the marks header so the roster keeps the room
       ══════════════════════════════════════════════════════════ */}
       {marksModal && bulkOpen && !marksLocked && createPortal(
-        <div className="mm-root" onMouseDown={e => { if (e.target === e.currentTarget) setBulkOpen(false); }}
+        <div className="mm-root"
           style={{ position: 'fixed', inset: 0, zIndex: 10050, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 16, background: 'rgba(0,0,0,0.62)', backdropFilter: 'blur(4px)' }}>
           <style>{MM_THEME_CSS}</style>
           <div role="dialog" aria-modal="true" aria-label="Bulk entry"

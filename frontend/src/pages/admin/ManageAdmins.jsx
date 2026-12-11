@@ -286,7 +286,6 @@ function ConfirmModal({ type, admin, onConfirm, onCancel, loading }) {
     <div
       className="fixed inset-0 z-[60] flex items-center justify-center p-4"
       style={{ background: 'rgba(0,0,0,0.6)', backdropFilter: 'blur(8px)' }}
-      onClick={(e) => e.target === e.currentTarget && onCancel()}
     >
       <div
         className="w-full max-w-md rounded-2xl overflow-hidden"
@@ -405,7 +404,7 @@ function EditAdminModal({ admin, onSave, onClose }) {
   return (
     <div className="fixed inset-0 z-[60] flex items-center justify-center p-4"
       style={{ background: 'rgba(0,0,0,0.6)', backdropFilter: 'blur(8px)' }}
-      onClick={(e) => e.target === e.currentTarget && onClose()}>
+      >
       <div className="w-full max-w-md rounded-2xl overflow-hidden"
         style={{
           background: 'var(--card-bg)', border: '1px solid var(--card-border)',
@@ -1150,7 +1149,7 @@ function CreateAdminModal({ onClose, onCreate }) {
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4"
       style={{ background: 'rgba(0,0,0,0.6)', backdropFilter: 'blur(8px)' }}
-      onClick={(e) => e.target === e.currentTarget && onClose()}>
+      >
       <div className="w-full max-w-md rounded-2xl overflow-hidden"
         style={{
           background: 'var(--card-bg)', border: '1px solid var(--card-border)',

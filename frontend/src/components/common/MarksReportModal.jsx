@@ -207,7 +207,7 @@ export default function MarksReportModal({ summary, reportView, mode, setMode, s
   return (
     <div className="mm-root fixed inset-0 z-[1000] flex items-center justify-center p-3 sm:p-6"
       style={{ background: 'rgba(0,0,0,0.72)', backdropFilter: 'blur(4px)' }}
-      onMouseDown={(e) => { if (e.target === e.currentTarget) onClose(); }}>
+      >
       <style>{MM_THEME_CSS}</style>
       <div role="dialog" aria-modal="true" aria-label="Marks report"
         className="w-full max-w-6xl max-h-[94vh] flex flex-col rounded-3xl overflow-hidden"

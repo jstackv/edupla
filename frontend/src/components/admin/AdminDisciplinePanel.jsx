@@ -191,7 +191,6 @@ export default function AdminDisciplinePanel() {
         return (
         <div
           style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.55)', backdropFilter: 'blur(3px)', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 1000, padding: 20, animation: 'aopRise 0.2s ease' }}
-          onClick={() => setDetail(null)}
         >
           <div style={{ borderRadius: 20, border: '1px solid var(--card-border)', background: 'var(--card-bg)', width: '100%', maxWidth: 680, maxHeight: '85vh', display: 'flex', flexDirection: 'column', overflow: 'hidden', boxShadow: '0 24px 60px rgba(0,0,0,0.3)' }} onClick={e => e.stopPropagation()}>
             <div style={{ padding: '18px 22px', borderBottom: '1px solid var(--card-border)', display: 'flex', alignItems: 'center', gap: 12, background: 'color-mix(in srgb, #c2410c 5%, var(--card-bg))' }}>
