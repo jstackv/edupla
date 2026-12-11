@@ -99,6 +99,10 @@ export const MM_THEME_CSS = `
 }
 .mm-chip-btn:hover { transform: translateY(-2px); background: rgba(234,88,12,0.12); border-color: rgba(234,88,12,0.55); color: var(--mm-accent-text); box-shadow: 0 12px 22px -16px #ea580c; }
 .mm-chip-btn:active { transform: scale(0.97); }
+.mm-chip-btn.primary { background: rgba(234,88,12,0.12); border-color: rgba(234,88,12,0.5); color: var(--mm-accent-text); }
+.mm-chip-btn.primary:hover { background: linear-gradient(135deg, #ea580c, #c2410c); border-color: transparent; color: #fff; }
+.mm-chip-btn.danger:hover { background: rgba(239,68,68,0.12); border-color: rgba(239,68,68,0.5); color: var(--mm-bad); box-shadow: 0 12px 22px -16px #ef4444; }
+.mm-chip-btn:disabled { opacity: .55; cursor: not-allowed; transform: none !important; box-shadow: none !important; background: var(--mm-soft) !important; border-color: var(--mm-line) !important; color: var(--mm-muted) !important; }
 .mm-chip-btn:focus-visible, .mm-icon-btn:focus-visible, .mm-cta:focus-visible { outline: 2px solid #ea580c; outline-offset: 2px; }
 .mm-icon-btn {
   width: 36px; height: 36px; border-radius: 12px; display: inline-flex; align-items: center; justify-content: center; cursor: pointer;

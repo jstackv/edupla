@@ -37,9 +37,10 @@ import {
   Download, Upload, TrendingUp, Search, ArrowUp, ArrowDown,
   ArrowUpDown, Sparkles, Filter, X as XSmall, Eraser,
   BarChart3, CalendarDays, Inbox, Lock,
-  ArrowRight, Home, Layers, FileSpreadsheet, Info,
+  ArrowRight, Home, Layers, FileSpreadsheet, Info, ChevronDown,
 } from 'lucide-react';
 import MarksReportModal, { MM_THEME_CSS } from '../../components/common/MarksReportModal';
+import { MM_THEME_CSS as MM_UI_CSS, mmCardStyle, MMSkel, ACCENT, ACCENT_GRAD, INK, MUTED, LINE, tint } from '../../components/common/marksTheme';
 
 /* ─────────── Constants ─────────── */
 const TERMS = ['Term 1', 'Term 2', 'Term 3'];
@@ -49,6 +50,23 @@ const ASSESSMENT_TYPES = [
   { key: 'IA', label: 'Integrated Assessment',    color: '#0d9488', desc: 'Holistic evaluation across multiple competencies' },
   { key: 'CA', label: 'Comprehensive Assessment', color: '#9a3412', desc: 'End-of-term summative evaluation' },
 ];
+
+/* Colours for the redesigned page (CSS variables from the My Marks theme, so
+   they follow light / dark automatically). */
+const TYPE_VAR = { FA: 'var(--mm-fa)', IA: 'var(--mm-ia)', CA: 'var(--mm-ca)' };
+const STATUS_META = {
+  draft:     { label: 'Draft',     color: 'var(--mm-muted)', Icon: Clock },
+  submitted: { label: 'Submitted', color: 'var(--mm-warn)',  Icon: Send },
+  approved:  { label: 'Approved',  color: 'var(--mm-ok)',    Icon: CheckCircle },
+  rejected:  { label: 'Rejected',  color: 'var(--mm-bad)',   Icon: XCircle },
+};
+function Pill({ color, Icon, children }) {
+  return (
+    <span className="inline-flex items-center gap-1.5 text-[11px] font-extrabold px-2.5 py-1 rounded-full whitespace-nowrap" style={{ color, background: tint(14) }}>
+      {Icon ? <Icon className="w-3 h-3" /> : <span className="w-1.5 h-1.5 rounded-full" style={{ background: 'currentColor' }} />}{children}
+    </span>
+  );
+}
 
 /* ─────────── Design tokens ("gradebook" system) ───────────
    Dark orange stays the anchor (it's the school brand), a warm gold
@@ -1064,57 +1082,43 @@ export default function TeacherAssessments() {
     );
   }
 
-  /* ── NEW: Class tile — level 1 of the drill-down browser. Shows how
-     many modules the teacher has in this class and a quick breakdown of
-     assessment counts (term-aware via assessmentsInTerm), then opens
-     the modules level on click. ── */
+  /* ── Class tile — level 1 of the drill-down. Modules + a quick term-aware
+     breakdown, and a bar showing how much of it is already approved. ── */
   function ClassTile({ cls, index }) {
     const stats = assessmentsInTerm.filter(a => String(a.class_id?._id || a.class_id) === String(cls._id));
     const moduleCount = modulesForClass(cls._id).length;
     const total = stats.length;
     const approved = stats.filter(a => a.submission_status === 'approved').length;
     const pending = stats.filter(a => a.submission_status === 'draft' || a.submission_status === 'submitted').length;
-    const palette = TILE_PALETTE[index % TILE_PALETTE.length];
     return (
-      <button
-        type="button"
-        className="ta-tile ta-card-enter"
-        onClick={() => { setNavClassId(cls._id); setNavCourseId(null); }}
-        style={{ animationDelay: `${index * 0.05}s`, position: 'relative', border: 'none', padding: 0, borderRadius: 18, background: 'transparent' }}
-      >
-        <div className="ta-tile-glow" style={{ background: `linear-gradient(135deg, ${palette.grad[0]}, ${palette.grad[1]})`, filter: 'blur(16px)' }} />
-        <div style={{ position: 'relative', border: `1px solid ${dark ? '#262626' : '#e5e7eb'}`, borderRadius: 18, overflow: 'hidden', background: dark ? '#171717' : '#fff' }}>
-          <div style={{ padding: '18px 18px 14px', background: `linear-gradient(135deg, ${palette.grad[0]}, ${palette.grad[1]})`, position: 'relative', overflow: 'hidden' }}>
-            <School size={68} color="rgba(255,255,255,0.13)" style={{ position: 'absolute', right: -12, bottom: -16, transform: 'rotate(-8deg)' }} />
-            <div style={{ display: 'flex', alignItems: 'center', gap: 10, position: 'relative' }}>
-              <div style={{ width: 38, height: 38, borderRadius: 11, flexShrink: 0, background: 'rgba(255,255,255,0.18)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-                <School size={18} color="#fff" />
-              </div>
-              <div style={{ minWidth: 0, textAlign: 'left' }}>
-                <p className="ta-display" style={{ margin: 0, fontSize: 15, fontWeight: 800, color: '#fff', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{cls.name}</p>
-                <p style={{ margin: '2px 0 0', fontSize: 11, color: 'rgba(255,255,255,0.8)', fontWeight: 600 }}>{moduleCount} module{moduleCount === 1 ? '' : 's'} assigned</p>
-              </div>
-            </div>
-          </div>
-          <div style={{ padding: '14px 18px 16px', textAlign: 'left' }}>
-            <div style={{ display: 'flex', gap: 8, marginBottom: 12, flexWrap: 'wrap' }}>
-              <span style={{ fontSize: 11, fontWeight: 700, padding: '4px 9px', borderRadius: 7, background: palette.soft, color: palette.solid }}>{total} assessment{total === 1 ? '' : 's'}</span>
-              {approved > 0 && <span style={{ fontSize: 11, fontWeight: 700, padding: '4px 9px', borderRadius: 7, background: `${T.green}16`, color: T.green }}>{approved} approved</span>}
-              {pending > 0 && <span style={{ fontSize: 11, fontWeight: 700, padding: '4px 9px', borderRadius: 7, background: `${T.amber}16`, color: T.amber }}>{pending} pending</span>}
-            </div>
-            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-              <span style={{ fontSize: 12, fontWeight: 700, color: palette.solid }}>View modules</span>
-              <ArrowRight size={14} className="ta-tile-arrow" color={palette.solid} />
-            </div>
-          </div>
-        </div>
+      <button type="button" onClick={() => { setNavClassId(cls._id); setNavCourseId(null); }}
+        className="mm-lift mm-rise rounded-3xl p-5 text-left w-full flex flex-col"
+        style={{ ...mmCardStyle, animationDelay: `${Math.min(index, 8) * 50}ms` }}>
+        <span className="flex items-start justify-between gap-3">
+          <span className="w-12 h-12 rounded-2xl flex items-center justify-center text-white flex-shrink-0" style={{ background: ACCENT_GRAD, boxShadow: '0 12px 24px -14px #ea580c' }}><School className="w-6 h-6" /></span>
+          <span className="w-8 h-8 rounded-full flex items-center justify-center" style={{ background: 'var(--mm-soft2)', color: MUTED }}><ArrowRight className="w-4 h-4" /></span>
+        </span>
+        <span className="block font-display font-extrabold text-lg mt-4 leading-snug truncate">{cls.name}</span>
+        <span className="block text-xs mt-0.5" style={{ color: MUTED }}>{moduleCount} module{moduleCount === 1 ? '' : 's'} assigned</span>
+        <span className="flex flex-wrap gap-1.5 mt-3">
+          <Pill color="var(--mm-fa)">{total} assessment{total === 1 ? '' : 's'}</Pill>
+          {approved > 0 && <Pill color="var(--mm-ok)">{approved} approved</Pill>}
+          {pending > 0 && <Pill color="var(--mm-warn)">{pending} pending</Pill>}
+        </span>
+        <span className="block mt-4">
+          <span className="block h-2 rounded-full" style={{ background: 'var(--mm-track)' }}>
+            <span className="block h-full rounded-full" style={{ width: `${total ? Math.round((approved / total) * 100) : 0}%`, background: ACCENT_GRAD, transition: 'width .6s' }} />
+          </span>
+          <span className="flex justify-between text-[11px] mt-1.5" style={{ color: MUTED }}>
+            <span>{total ? `${approved} of ${total} approved` : `Nothing in ${termFilter} yet`}</span>
+            <span className="font-extrabold" style={{ color: 'var(--mm-accent-text)' }}>View modules</span>
+          </span>
+        </span>
       </button>
     );
   }
 
-  /* ── NEW: Module tile — level 2 of the drill-down browser. Shows a
-     per-status breakdown of assessments in this module (term-aware),
-     then opens the assessments table for this class + module. ── */
+  /* ── Module tile — level 2 of the drill-down. ── */
   function ModuleTile({ course, index }) {
     const courseId = String(course._id || course.id);
     const stats = assessmentsInTerm.filter(a =>
@@ -1122,36 +1126,35 @@ export default function TeacherAssessments() {
       String(a.course_id?._id || a.course_id) === courseId
     );
     const total = stats.length;
-    const draft = stats.filter(a => a.submission_status === 'draft').length;
-    const submitted = stats.filter(a => a.submission_status === 'submitted').length;
-    const approved = stats.filter(a => a.submission_status === 'approved').length;
-    const rejected = stats.filter(a => a.submission_status === 'rejected').length;
-    const palette = TILE_PALETTE[(index + 1) % TILE_PALETTE.length];
+    const count = (s) => stats.filter(a => a.submission_status === s).length;
+    const draft = count('draft'), submitted = count('submitted'), approved = count('approved'), rejected = count('rejected');
     return (
-      <button
-        type="button"
-        className="ta-tile ta-card-enter"
-        onClick={() => setNavCourseId(courseId)}
-        style={{ animationDelay: `${index * 0.05}s`, position: 'relative', textAlign: 'left', border: `1px solid ${dark ? '#262626' : '#e5e7eb'}`, borderRadius: 16, padding: 16, background: dark ? '#171717' : '#fff' }}
-      >
-        <div style={{ position: 'relative', display: 'flex', alignItems: 'flex-start', gap: 12 }}>
-          <div style={{ width: 38, height: 38, borderRadius: 11, flexShrink: 0, background: `linear-gradient(135deg, ${palette.grad[0]}, ${palette.grad[1]})`, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-            <BookOpen size={17} color="#fff" />
-          </div>
-          <div style={{ minWidth: 0, flex: 1 }}>
-            {course.code && <div style={{ fontSize: 9.5, fontWeight: 800, color: palette.solid, letterSpacing: '0.06em', marginBottom: 2 }}>{course.code}</div>}
-            <p className="ta-display" style={{ margin: 0, fontSize: 14, fontWeight: 800, color: dark ? '#e8ecf4' : '#131313', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{course.name}</p>
-            <p style={{ margin: '2px 0 8px', fontSize: 11, color: dark ? '#7b839a' : '#9ca3af' }}>{course.category || 'Module'}</p>
-            <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
-              <span style={{ fontSize: 10.5, fontWeight: 700, padding: '3px 8px', borderRadius: 6, background: palette.soft, color: palette.solid }}>{total} total</span>
-              {draft > 0 && <span style={{ fontSize: 10.5, fontWeight: 700, padding: '3px 8px', borderRadius: 6, background: '#9ca3af18', color: '#9ca3af' }}>{draft} draft</span>}
-              {submitted > 0 && <span style={{ fontSize: 10.5, fontWeight: 700, padding: '3px 8px', borderRadius: 6, background: `${T.amber}16`, color: T.amber }}>{submitted} submitted</span>}
-              {approved > 0 && <span style={{ fontSize: 10.5, fontWeight: 700, padding: '3px 8px', borderRadius: 6, background: `${T.green}16`, color: T.green }}>{approved} approved</span>}
-              {rejected > 0 && <span style={{ fontSize: 10.5, fontWeight: 700, padding: '3px 8px', borderRadius: 6, background: `${T.red}16`, color: T.red }}>{rejected} rejected</span>}
-            </div>
-          </div>
-          <ArrowRight size={15} className="ta-tile-arrow" color={dark ? '#5b6377' : '#9ca3af'} style={{ marginTop: 10, flexShrink: 0 }} />
-        </div>
+      <button type="button" onClick={() => setNavCourseId(courseId)}
+        className="mm-lift mm-rise rounded-3xl p-5 text-left w-full flex flex-col"
+        style={{ ...mmCardStyle, animationDelay: `${Math.min(index, 8) * 50}ms` }}>
+        <span className="flex items-start justify-between gap-3">
+          <span className="w-12 h-12 rounded-2xl flex items-center justify-center flex-shrink-0" style={{ background: tint(14), color: ACCENT }}><BookOpen className="w-6 h-6" /></span>
+          <span className="w-8 h-8 rounded-full flex items-center justify-center" style={{ background: 'var(--mm-soft2)', color: MUTED }}><ArrowRight className="w-4 h-4" /></span>
+        </span>
+        {course.code && <span className="block text-[10.5px] font-extrabold uppercase tracking-[0.14em] mt-4" style={{ color: 'var(--mm-accent-text)' }}>{course.code}</span>}
+        <span className={`block font-display font-extrabold text-lg leading-snug ${course.code ? 'mt-0.5' : 'mt-4'}`}>{course.name}</span>
+        <span className="block text-xs mt-0.5" style={{ color: MUTED }}>{course.category || 'Module'}</span>
+        <span className="flex flex-wrap gap-1.5 mt-3">
+          <Pill color="var(--mm-fa)">{total} total</Pill>
+          {draft > 0 && <Pill color="var(--mm-muted)">{draft} draft</Pill>}
+          {submitted > 0 && <Pill color="var(--mm-warn)">{submitted} submitted</Pill>}
+          {approved > 0 && <Pill color="var(--mm-ok)">{approved} approved</Pill>}
+          {rejected > 0 && <Pill color="var(--mm-bad)">{rejected} rejected</Pill>}
+        </span>
+        <span className="block mt-4">
+          <span className="block h-2 rounded-full" style={{ background: 'var(--mm-track)' }}>
+            <span className="block h-full rounded-full" style={{ width: `${total ? Math.round((approved / total) * 100) : 0}%`, background: ACCENT_GRAD, transition: 'width .6s' }} />
+          </span>
+          <span className="flex justify-between text-[11px] mt-1.5" style={{ color: MUTED }}>
+            <span>{total ? `${approved} of ${total} approved` : `Nothing in ${termFilter} yet`}</span>
+            <span className="font-extrabold" style={{ color: 'var(--mm-accent-text)' }}>View assessments</span>
+          </span>
+        </span>
       </button>
     );
   }
@@ -1160,454 +1163,278 @@ export default function TeacherAssessments() {
   /* ══════════════════════════════════════════════════════════════
      RENDER
   ══════════════════════════════════════════════════════════════ */
-  return (
-    <div className="ta-root">
-      <style>{GLOBAL_KEYFRAMES}</style>
+  const sortValue = sortConfig.key ? `${sortConfig.key}:${sortConfig.dir}` : 'default';
+  const changeSort = (v) => {
+    if (v === 'default') setSortConfig({ key: null, dir: 'asc' });
+    else { const [key, dir] = v.split(':'); setSortConfig({ key, dir }); }
+  };
+  const hasFilters = !!(searchQuery.trim() || statusFilter !== 'all' || sortConfig.key);
+  const clearFilters = () => { setSearchQuery(''); setStatusFilter('all'); setSortConfig({ key: null, dir: 'asc' }); };
 
-      {/* ── Header ── */}
-      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 12, marginBottom: 18 }}>
-        <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
-          <div style={{
-            width: 44, height: 44, borderRadius: 13,
-            background: `linear-gradient(135deg, ${T.navy}, ${T.blueBright})`,
-            display: 'flex', alignItems: 'center', justifyContent: 'center',
-            boxShadow: `0 6px 18px ${T.navy}55`,
-            animation: 'floatIcon 4s ease-in-out infinite',
-          }}>
-            <FileText size={21} color="#fff" />
-          </div>
-          <div>
-            <h1 className="ta-display" style={{ margin: 0, fontSize: 21, fontWeight: 800, letterSpacing: '-0.01em', color: dark ? '#f1f5f9' : '#131313' }}>
-              My Assessments
-            </h1>
-            <p style={{ margin: '2px 0 0', fontSize: 13, color: dark ? '#7b839a' : '#6b7280' }}>
-              Create and manage assessments for your assigned modules
-            </p>
+  const EmptyState = ({ Icon, title, children, action }) => (
+    <div className="mm-rise rounded-3xl py-14 px-6 text-center" style={mmCardStyle}>
+      <span className="w-16 h-16 rounded-3xl mx-auto mb-4 flex items-center justify-center" style={{ background: 'rgba(234,88,12,0.10)', color: 'var(--mm-accent-text)' }}><Icon className="w-8 h-8" /></span>
+      <p className="font-display font-extrabold text-lg">{title}</p>
+      <p className="text-sm mt-1 mb-5 max-w-md mx-auto" style={{ color: MUTED }}>{children}</p>
+      {action}
+    </div>
+  );
+
+  return (
+    <div className="mm-root mm-page-root rounded-[2rem] p-3 sm:p-5" style={{ background: 'var(--mm-page)', color: INK }}>
+      <style>{GLOBAL_KEYFRAMES}</style>
+      <style>{MM_THEME_CSS}</style>
+      <style>{MM_UI_CSS}</style>
+      <style>{`.mm-page-root *:focus-visible { outline: 2.5px solid #ea580c; outline-offset: 2px; }`}</style>
+
+      {/* ── Header: title on the left, term + actions on the right ── */}
+      <header className="flex flex-col xl:flex-row xl:items-center justify-between gap-4 px-1 pt-1 mb-5">
+        <div className="flex items-center gap-3 min-w-0">
+          <span className="w-12 h-12 rounded-2xl flex items-center justify-center text-white flex-shrink-0" style={{ background: ACCENT_GRAD, boxShadow: '0 12px 24px -14px #ea580c' }}><FileText className="w-6 h-6" /></span>
+          <div className="min-w-0">
+            <h1 className="font-display font-extrabold text-2xl sm:text-3xl leading-tight">My Assessments</h1>
+            <p className="text-sm" style={{ color: MUTED }}>Create and manage assessments for your assigned modules</p>
           </div>
         </div>
-        <div className="ta-toolbar" style={{
-          display: 'flex', alignItems: 'center', gap: 4, flexWrap: 'wrap',
-          padding: 5, borderRadius: 18,
-          background: dark ? 'linear-gradient(180deg, #151926, #10131c)' : 'linear-gradient(180deg, #fff, #f8fafc)',
-          border: `1px solid ${dark ? '#232a3d' : '#e5e7eb'}`,
-          boxShadow: dark ? 'inset 0 1px 0 rgba(255,255,255,0.03), 0 8px 24px rgba(0,0,0,0.25)' : '0 4px 14px rgba(15,23,42,0.05)',
-        }}>
-          {/* Academic year — fixed by the School Manager, shown for
-              context only. */}
-          <div style={{
-            display: 'flex', alignItems: 'center', gap: 7, padding: '8px 14px', borderRadius: 13,
-            color: T.blueBright, fontSize: 12.5, fontWeight: 700, cursor: 'default',
-          }}>
-            <span style={{ width: 22, height: 22, borderRadius: 7, background: `${T.blueBright}1c`, display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
-              <Clock size={12} />
-            </span>
-            {currentYearName}
-          </div>
 
-          <div style={{ width: 1, alignSelf: 'stretch', margin: '6px 2px', background: dark ? '#232a3d' : '#e5e7eb' }} />
+        <div className="flex flex-wrap items-center gap-2.5">
+          {/* Academic year — set by the School Manager, shown for context. */}
+          <span title="Set by your School Manager" className="inline-flex items-center gap-2 text-xs font-extrabold px-3.5 h-10 rounded-full"
+            style={{ color: 'var(--mm-accent-text)', background: 'rgba(234,88,12,0.10)', border: '1px solid rgba(234,88,12,0.25)' }}>
+            <Clock className="w-3.5 h-3.5" /> {currentYearName}
+          </span>
 
-          {/* Term selector — the single source of truth for which term
-              everything below (drill-down counts, table, new-assessment
-              creation) is scoped to. */}
-          <div className="ta-term-track" style={{ background: dark ? '#0d0f18' : '#f1f5f9', border: `1px solid ${dark ? '#262626' : '#e5e7eb'}` }}>
+          {/* Term — scopes everything below (counts, list, new assessment). */}
+          <div role="tablist" aria-label="Term" className="inline-flex p-1 rounded-2xl gap-1" style={{ background: 'var(--mm-soft)', border: `1px solid ${LINE}` }}>
             {TERMS.map(t => {
               const active = termFilter === t;
               const closed = (activeYear?.disabled_terms || []).includes(t);
               return (
-                <button
-                  key={t}
-                  type="button"
-                  className="ta-term-pill"
-                  onClick={() => setTermFilter(t)}
-                  disabled={closed}
-                  style={{
-                    border: 'none', padding: '7px 14px', borderRadius: 10, fontSize: 12.5, fontWeight: 700,
-                    background: active ? `linear-gradient(135deg, ${T.navy}, ${T.blueBright})` : 'transparent',
-                    color: active ? '#fff' : closed ? (dark ? '#3d4256' : '#c7cbd4') : (dark ? '#8891a5' : '#6b7280'),
-                    boxShadow: active ? `0 4px 14px ${T.navy}66, inset 0 1px 0 rgba(255,255,255,0.15)` : 'none',
-                    display: 'flex', alignItems: 'center', gap: 6,
-                    cursor: closed ? 'not-allowed' : 'pointer',
-                    opacity: closed ? 0.55 : 1,
-                    transform: active ? 'translateY(-0.5px)' : 'none',
-                    transition: 'all 0.2s ease',
-                  }}
-                >
-                  <CalendarDays size={12} />
-                  {t}
+                <button key={t} type="button" role="tab" aria-selected={active} disabled={closed} onClick={() => setTermFilter(t)}
+                  title={closed ? 'This term is closed' : undefined}
+                  className="inline-flex items-center gap-1.5 px-3.5 h-8 rounded-xl text-xs font-bold transition-colors disabled:cursor-not-allowed"
+                  style={active ? { background: ACCENT, color: '#fff', boxShadow: '0 10px 20px -12px #ea580c' } : { background: 'transparent', color: closed ? 'var(--mm-muted)' : 'var(--mm-nav)', opacity: closed ? 0.5 : 1 }}>
+                  <CalendarDays className="w-3.5 h-3.5" /> {t}
                 </button>
               );
             })}
           </div>
 
-          <div style={{ width: 1, alignSelf: 'stretch', margin: '6px 2px', background: dark ? '#232a3d' : '#e5e7eb' }} />
-
-          {/* Refresh — icon-only, spins on click */}
-          <button
-            className="ta-btn ta-icon-btn"
-            onClick={handleRefreshClick}
-            title="Refresh"
-            style={{
-              display: 'flex', alignItems: 'center', justifyContent: 'center', width: 36, height: 36,
-              borderRadius: 12, border: `1px solid ${dark ? '#232a3d' : '#e5e7eb'}`, background: dark ? '#1a1a1a' : '#fff',
-              color: dark ? '#8891a5' : '#6b7280', cursor: 'pointer', flexShrink: 0,
-            }}
-          >
-            <RefreshCw size={14} style={{ animation: refreshSpin ? 'spin 0.6s linear' : 'none' }} />
+          <button type="button" onClick={handleRefreshClick} title="Refresh" aria-label="Refresh" className="mm-icon-btn" style={{ width: 40, height: 40, borderRadius: 9999 }}>
+            <RefreshCw className="w-4 h-4" style={{ animation: refreshSpin ? 'spin 0.6s linear' : 'none' }} />
           </button>
 
-          {/* New Assessment — only exists once a module is actually
-              open; there's nothing sensible to create otherwise, so it
-              doesn't take up space until then. */}
           {navClassId && navCourseId && (
-            <button
-              className="ta-btn"
-              onClick={openSummary}
-              disabled={summaryLoading}
-              title="All marks recorded for this module this term, with averages and percentages"
-              style={{ display: 'flex', alignItems: 'center', gap: 7, padding: '9px 14px', borderRadius: 13, border: `1px solid ${dark ? '#232a3d' : '#e5e7eb'}`, background: dark ? '#1a1a1a' : '#fff', color: dark ? '#e2e8f0' : '#404040', fontSize: 13, fontWeight: 700, cursor: summaryLoading ? 'default' : 'pointer', marginLeft: 2 }}
-            >
-              <BarChart3 size={14} /> {summaryLoading ? 'Loading…' : 'Marks Report'}
-            </button>
-          )}
-          {navClassId && navCourseId && (
-            <button
-              className="ta-btn"
-              onClick={openCreate}
-              style={{
-                position: 'relative', overflow: 'hidden', display: 'flex', alignItems: 'center', gap: 8,
-                padding: '9px 18px 9px 8px', borderRadius: 13, border: 'none', marginLeft: 2,
-                background: `linear-gradient(135deg, ${T.navy}, ${T.blueBright})`,
-                color: '#fff', fontSize: 13, fontWeight: 700, cursor: 'pointer',
-                boxShadow: `0 6px 18px ${T.navy}5c, inset 0 1px 0 rgba(255,255,255,0.18)`,
-              }}
-            >
-              <span style={{ width: 24, height: 24, borderRadius: 8, background: 'rgba(255,255,255,0.18)', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
-                <Plus size={14} />
-              </span>
-              New Assessment
-            </button>
-          )}
-        </div>
-      </div>
-
-      {/* ── Breadcrumb — All Classes → [Class] → [Module] ── */}
-      {navClassId && (
-        <div className="ta-step-enter" style={{ display: 'flex', alignItems: 'center', gap: 4, marginBottom: 18, flexWrap: 'wrap', padding: 4, borderRadius: 13, background: dark ? '#12151f' : '#f8fafc', border: `1px solid ${dark ? '#262626' : '#e5e7eb'}`, width: 'fit-content' }}>
-          <button
-            className="ta-btn ta-crumb"
-            onClick={() => { setNavClassId(null); setNavCourseId(null); }}
-            style={{ display: 'flex', alignItems: 'center', gap: 6, border: 'none', background: 'transparent', padding: '7px 12px', borderRadius: 9, fontSize: 12, fontWeight: 700, color: dark ? '#8891a5' : '#6b7280', cursor: 'pointer' }}
-          >
-            <Home size={12} /> All Classes
-          </button>
-          <ChevronRight size={13} color={dark ? '#3a4258' : '#d1d5db'} />
-          <button
-            className="ta-btn ta-crumb"
-            onClick={() => setNavCourseId(null)}
-            style={{
-              display: 'flex', alignItems: 'center', gap: 6, border: 'none', padding: '7px 12px', borderRadius: 9, fontSize: 12, fontWeight: 700, cursor: 'pointer',
-              background: navCourseId ? 'transparent' : `linear-gradient(135deg, ${T.navy}, ${T.blueBright})`,
-              color: navCourseId ? (dark ? '#8891a5' : '#6b7280') : '#fff',
-              boxShadow: navCourseId ? 'none' : `0 3px 10px ${T.navy}4c`,
-            }}
-          >
-            <School size={12} /> {navClass?.name || 'Class'}
-          </button>
-          {navCourseId && (
             <>
-              <ChevronRight size={13} color={dark ? '#3a4258' : '#d1d5db'} />
-              <span style={{ display: 'flex', alignItems: 'center', gap: 6, padding: '7px 12px', borderRadius: 9, fontSize: 12, fontWeight: 700, background: `linear-gradient(135deg, ${T.navy}, ${T.blueBright})`, color: '#fff', boxShadow: `0 3px 10px ${T.navy}4c` }}>
-                <BookOpen size={12} /> {navCourse?.name || 'Module'}
-              </span>
+              <button type="button" onClick={openSummary} disabled={summaryLoading} className="mm-chip-btn" style={{ height: 40, fontSize: 13 }}
+                title="All marks recorded for this module this term, with averages and percentages">
+                {summaryLoading ? <span className="w-3.5 h-3.5 rounded-full border-2 mm-spin" style={{ borderColor: 'currentColor', borderTopColor: 'transparent' }} /> : <BarChart3 className="w-4 h-4" />}
+                {summaryLoading ? 'Loading…' : 'Marks Report'}
+              </button>
+              <button type="button" onClick={openCreate} className="mm-cta" style={{ height: 40, fontSize: 13 }}>
+                <Plus className="w-4 h-4" /> New Assessment
+              </button>
             </>
           )}
         </div>
+      </header>
+
+      {/* ── Breadcrumb — All Classes → [Class] → [Module] ── */}
+      {navClassId && (
+        <nav aria-label="Breadcrumb" className="flex items-center gap-2 mb-5 flex-wrap">
+          {[
+            { label: 'All Classes', Icon: Home, on: false, go: () => { setNavClassId(null); setNavCourseId(null); } },
+            { label: navClass?.name || 'Class', Icon: School, on: !navCourseId, go: navCourseId ? () => setNavCourseId(null) : null },
+            navCourseId && { label: navCourse?.name || 'Module', Icon: BookOpen, on: true, go: null },
+          ].filter(Boolean).map((c, idx) => (
+            <span key={idx} className="inline-flex items-center gap-2">
+              {idx > 0 && <ChevronRight className="w-3.5 h-3.5" style={{ color: MUTED }} />}
+              <button type="button" onClick={c.go || undefined} disabled={!c.go}
+                className="inline-flex items-center gap-2 px-3.5 h-9 rounded-full text-sm font-bold transition-colors"
+                style={c.on ? { background: ACCENT, color: '#fff', boxShadow: '0 12px 24px -12px #ea580c' } : { background: 'var(--mm-soft)', color: 'var(--mm-nav)', border: `1px solid ${LINE}` }}>
+                <c.Icon className="w-4 h-4" /> <span className="max-w-[18rem] truncate">{c.label}</span>
+              </button>
+            </span>
+          ))}
+        </nav>
       )}
 
-      {/* ── Stat cards — scoped to whatever level of the drill-down you're
-          currently at (and to the term filter above). Clicking one also
-          jumps the status filter straight to it — a quick way to scan
-          "how many are still pending review" without opening the dropdown. ── */}
-      <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', marginBottom: 22 }}>
+      {/* ── Stat cards — scoped to the current level and term. Click one to
+          filter the list by that status (click again to clear). ── */}
+      <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3 mb-5">
         {[
-          { label: 'Total',     key: 'all',       val: scopedAssessments.length,                                                    color: T.navy,      Icon: FileText },
-          { label: 'Draft',     key: 'draft',     val: scopedAssessments.filter(a => a.submission_status === 'draft').length,     color: '#9ca3af',   Icon: Edit2 },
-          { label: 'Submitted', key: 'submitted', val: scopedAssessments.filter(a => a.submission_status === 'submitted').length, color: T.amber,     Icon: Send },
-          { label: 'Approved',  key: 'approved',  val: scopedAssessments.filter(a => a.submission_status === 'approved').length,  color: T.green,     Icon: CheckCircle },
-          { label: 'Rejected',  key: 'rejected',  val: scopedAssessments.filter(a => a.submission_status === 'rejected').length,  color: T.red,       Icon: XCircle },
+          { label: 'Total',     key: 'all',       val: scopedAssessments.length,                                                    color: 'var(--mm-fa)',    Icon: FileText },
+          { label: 'Draft',     key: 'draft',     val: scopedAssessments.filter(a => a.submission_status === 'draft').length,     color: 'var(--mm-muted)', Icon: Edit2 },
+          { label: 'Submitted', key: 'submitted', val: scopedAssessments.filter(a => a.submission_status === 'submitted').length, color: 'var(--mm-warn)',  Icon: Send },
+          { label: 'Approved',  key: 'approved',  val: scopedAssessments.filter(a => a.submission_status === 'approved').length,  color: 'var(--mm-ok)',    Icon: CheckCircle },
+          { label: 'Rejected',  key: 'rejected',  val: scopedAssessments.filter(a => a.submission_status === 'rejected').length,  color: 'var(--mm-bad)',   Icon: XCircle },
         ].map((s, i) => {
-          const active = statusFilter === s.key;
+          const active = statusFilter === s.key && s.key !== 'all';
           return (
-            <button
-              key={s.label}
-              type="button"
-              className="ta-card-enter ta-stat-card"
-              onClick={() => setStatusFilter(active ? 'all' : s.key)}
-              style={{
-                animationDelay: `${i * 0.05}s`, position: 'relative', overflow: 'hidden', textAlign: 'left',
-                padding: '13px 18px 13px 16px', borderRadius: 14, minWidth: 118,
-                background: active ? s.color + '14' : (dark ? '#171717' : '#fff'),
-                border: `1.5px solid ${active ? s.color + '80' : (dark ? '#262626' : '#e5e7eb')}`,
-                cursor: 'pointer', display: 'flex', flexDirection: 'column', gap: 8,
-              }}
-            >
-              <div style={{ position: 'absolute', top: 0, left: 0, bottom: 0, width: 3, background: s.color, opacity: active ? 1 : 0.35 }} />
-              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10 }}>
-                <span className="ta-mono" style={{ fontSize: 22, fontWeight: 800, color: s.color, lineHeight: 1 }}><AnimatedNumber value={s.val} /></span>
-                <span style={{ width: 26, height: 26, borderRadius: 8, background: s.color + '1c', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
-                  <s.Icon size={13} color={s.color} />
-                </span>
-              </div>
-              <span style={{ fontSize: 10.5, fontWeight: 700, color: dark ? '#7b839a' : '#6b7280', textTransform: 'uppercase', letterSpacing: '0.06em' }}>{s.label}</span>
+            <button key={s.label} type="button" aria-pressed={active} onClick={() => setStatusFilter(active ? 'all' : s.key)}
+              className="mm-lift mm-rise rounded-2xl p-4 text-left"
+              style={{ ...mmCardStyle, animationDelay: `${i * 40}ms`, ...(active ? { borderColor: s.color, boxShadow: '0 14px 28px -18px currentColor', color: s.color } : {}) }}>
+              <span className="flex items-center justify-between gap-3">
+                <span className="w-10 h-10 rounded-xl flex items-center justify-center" style={{ color: s.color, background: tint(14) }}><s.Icon className="w-5 h-5" /></span>
+                <span className="font-display font-extrabold text-3xl leading-none tabular-nums" style={{ color: s.color }}><AnimatedNumber value={s.val} /></span>
+              </span>
+              <span className="block text-[11px] font-extrabold uppercase tracking-wider mt-3" style={{ color: MUTED }}>{s.label}</span>
             </button>
           );
         })}
       </div>
 
-      {/* ══════════════════════════════════════════════════════════
-          LEVEL 1 — Classes
-      ══════════════════════════════════════════════════════════ */}
+      {/* ══════════ LEVEL 1 — Classes ══════════ */}
       {!navClassId ? (
         loading ? (
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill,minmax(240px,1fr))', gap: 16 }}>
+          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3" aria-busy="true" aria-label="Loading">
             {[0, 1, 2].map(i => (
-              <div key={i} style={{ borderRadius: 18, overflow: 'hidden', border: `1px solid ${dark ? '#262626' : '#e5e7eb'}` }}>
-                <div className="ta-skel" style={{ height: 82, background: dark ? '#1c2233' : '#eef0f4' }} />
-                <div style={{ padding: 16 }}>
-                  <div className="ta-skel" style={{ height: 10, width: '60%', borderRadius: 6, marginBottom: 10, background: dark ? '#1c2233' : '#eef0f4' }} />
-                  <div className="ta-skel" style={{ height: 10, width: '40%', borderRadius: 6, background: dark ? '#1c2233' : '#eef0f4' }} />
-                </div>
+              <div key={i} className="rounded-3xl p-5" style={mmCardStyle}>
+                <MMSkel className="w-12 h-12 mb-4" style={{ borderRadius: 16 }} />
+                <MMSkel className="h-5 w-2/3 mb-2" /><MMSkel className="h-3 w-1/3 mb-4" />
+                <div className="flex gap-2 mb-4"><MMSkel className="h-6 w-24" style={{ borderRadius: 99 }} /><MMSkel className="h-6 w-20" style={{ borderRadius: 99 }} /></div>
+                <MMSkel className="h-2 w-full" style={{ borderRadius: 99 }} />
               </div>
             ))}
           </div>
         ) : teacherClasses.length === 0 ? (
-          <div className="ta-card-enter" style={{ ...card, textAlign: 'center', padding: 60 }}>
-            <div style={{ width: 64, height: 64, borderRadius: 20, background: `linear-gradient(135deg, ${T.navy}, ${T.blueBright})`, display: 'flex', alignItems: 'center', justifyContent: 'center', margin: '0 auto 16px', animation: 'floatIcon 3.5s ease-in-out infinite' }}><School size={28} color="#fff" /></div>
-            <p className="ta-display" style={{ color: dark ? '#e8ecf4' : '#131313', fontWeight: 800, fontSize: 16, margin: '0 0 6px' }}>No Classes Assigned</p>
-            <p style={{ color: dark ? '#7b839a' : '#9ca3af', margin: 0 }}>Ask your admin to assign you modules and classes to get started.</p>
-          </div>
+          <EmptyState Icon={School} title="No Classes Assigned">Ask your admin to assign you modules and classes to get started.</EmptyState>
         ) : (
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill,minmax(240px,1fr))', gap: 16 }}>
+          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
             {teacherClasses.map((cls, i) => <ClassTile key={cls._id} cls={cls} index={i} />)}
           </div>
         )
       ) : !navCourseId ? (
-        /* ══════════════════════════════════════════════════════════
-            LEVEL 2 — Modules in the selected class
-        ══════════════════════════════════════════════════════════ */
+        /* ══════════ LEVEL 2 — Modules in the selected class ══════════ */
         navModules.length === 0 ? (
-          <div className="ta-card-enter" style={{ ...card, textAlign: 'center', padding: 60 }}>
-            <div style={{ width: 64, height: 64, borderRadius: 20, background: `linear-gradient(135deg, ${T.teal}, ${T.tealBright})`, display: 'flex', alignItems: 'center', justifyContent: 'center', margin: '0 auto 16px' }}><BookOpen size={28} color="#fff" /></div>
-            <p className="ta-display" style={{ color: dark ? '#e8ecf4' : '#131313', fontWeight: 800, fontSize: 16, margin: '0 0 6px' }}>No Modules Here</p>
-            <p style={{ color: dark ? '#7b839a' : '#9ca3af', margin: 0 }}>You have no modules assigned for {navClass?.name || 'this class'}.</p>
-          </div>
+          <EmptyState Icon={BookOpen} title="No Modules Here">You have no modules assigned for {navClass?.name || 'this class'}.</EmptyState>
         ) : (
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill,minmax(260px,1fr))', gap: 14 }}>
+          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
             {navModules.map((c, i) => <ModuleTile key={c._id || c.id} course={c} index={i} />)}
           </div>
         )
       ) : (
-        /* ══════════════════════════════════════════════════════════
-            LEVEL 3 — Assessments in the selected class + module
-        ══════════════════════════════════════════════════════════ */
+        /* ══════════ LEVEL 3 — Assessments in the selected class + module ══════════ */
         <>
-          {/* ── Search + status filter — unified toolbar ── */}
           {!loading && moduleAssessmentsAllTerms.length > 0 && (
-            <div style={{
-              display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center', marginBottom: 16,
-              padding: 8, borderRadius: 15, background: dark ? '#12151f' : '#f8fafc', border: `1px solid ${dark ? '#262626' : '#e5e7eb'}`,
-            }}>
-              <div style={{ position: 'relative', flex: '1 1 220px', minWidth: 200, maxWidth: 320 }}>
-                <Search size={14} style={{ position: 'absolute', left: 12, top: '50%', transform: 'translateY(-50%)', color: dark ? '#5b6377' : '#9ca3af' }} />
-                <input
-                  className="ta-input-focus"
-                  value={searchQuery}
-                  onChange={e => setSearchQuery(e.target.value)}
-                  placeholder="Search title, type…"
-                  style={{ ...inp, background: dark ? '#0d0f18' : '#fff', border: `1px solid ${dark ? '#262626' : '#e5e7eb'}`, paddingLeft: 34, paddingRight: searchQuery ? 30 : 12 }}
-                />
+            <div className="rounded-3xl p-3 sm:p-4 mb-4 flex flex-col lg:flex-row gap-3 lg:items-center" style={mmCardStyle}>
+              <div className="relative flex-1 min-w-0">
+                <Search className="w-4 h-4 absolute left-4 top-1/2 -translate-y-1/2 pointer-events-none" style={{ color: MUTED }} />
+                <input value={searchQuery} onChange={e => setSearchQuery(e.target.value)} placeholder="Search by title or type" aria-label="Search assessments"
+                  className="mm-field w-full pl-11 pr-10 h-12 rounded-full text-sm" style={{ background: 'var(--mm-soft)', border: `1px solid ${LINE}`, color: INK }} />
                 {searchQuery && (
-                  <button onClick={() => setSearchQuery('')} style={{ position: 'absolute', right: 8, top: '50%', transform: 'translateY(-50%)', border: 'none', background: 'transparent', cursor: 'pointer', color: dark ? '#7b839a' : '#9ca3af', display: 'flex' }}>
-                    <XSmall size={14} />
+                  <button type="button" onClick={() => setSearchQuery('')} aria-label="Clear search"
+                    className="absolute right-3 top-1/2 -translate-y-1/2 w-6 h-6 rounded-full flex items-center justify-center" style={{ background: 'var(--mm-soft2)' }}>
+                    <X className="w-3.5 h-3.5" style={{ color: MUTED }} />
                   </button>
                 )}
               </div>
-
-              <select value={statusFilter} onChange={e => setStatusFilter(e.target.value)} style={{ ...inp, width: 'auto', minWidth: 140, background: dark ? '#0d0f18' : '#fff', border: `1px solid ${dark ? '#262626' : '#e5e7eb'}` }}>
-                <option value="all">All statuses</option>
-                <option value="draft">Draft</option>
-                <option value="submitted">Submitted</option>
-                <option value="approved">Approved</option>
-                <option value="rejected">Rejected</option>
-              </select>
-
-              {(searchQuery.trim() || statusFilter !== 'all') && (
-                <button
-                  onClick={() => { setSearchQuery(''); setStatusFilter('all'); }}
-                  className="ta-btn"
-                  style={{ display: 'flex', alignItems: 'center', gap: 5, padding: '9px 13px', borderRadius: 10, border: `1px solid ${dark ? '#333333' : '#e5e7eb'}`, background: dark ? '#0d0f18' : '#fff', color: dark ? '#7b839a' : '#6b7280', fontSize: 12, fontWeight: 600, cursor: 'pointer' }}
-                >
-                  <Filter size={12} /> Clear filters
-                </button>
-              )}
-
-              <span style={{ fontSize: 11.5, fontWeight: 700, color: dark ? '#5b6377' : '#9ca3af', marginLeft: 'auto', padding: '0 6px' }}>
-                {visibleAssessments.length} of {scopedAssessments.length}
-              </span>
+              <div className="relative lg:w-48 flex-shrink-0">
+                <Filter className="w-4 h-4 absolute left-4 top-1/2 -translate-y-1/2 pointer-events-none" style={{ color: MUTED }} />
+                <select value={statusFilter} onChange={e => setStatusFilter(e.target.value)} aria-label="Filter by status"
+                  className="mm-field appearance-none w-full h-12 rounded-full pl-11 pr-10 text-sm font-bold cursor-pointer" style={{ background: 'var(--mm-soft)', border: `1px solid ${LINE}`, color: INK }}>
+                  <option value="all">All statuses</option><option value="draft">Draft</option><option value="submitted">Submitted</option>
+                  <option value="approved">Approved</option><option value="rejected">Rejected</option>
+                </select>
+                <ChevronDown className="w-4 h-4 absolute right-4 top-1/2 -translate-y-1/2 pointer-events-none" style={{ color: MUTED }} />
+              </div>
+              <div className="relative lg:w-52 flex-shrink-0">
+                <ArrowUpDown className="w-4 h-4 absolute left-4 top-1/2 -translate-y-1/2 pointer-events-none" style={{ color: MUTED }} />
+                <select value={sortValue} onChange={e => changeSort(e.target.value)} aria-label="Sort assessments"
+                  className="mm-field appearance-none w-full h-12 rounded-full pl-11 pr-10 text-sm font-bold cursor-pointer" style={{ background: 'var(--mm-soft)', border: `1px solid ${LINE}`, color: INK }}>
+                  <option value="default">Default order</option><option value="title:asc">Title A–Z</option>
+                  <option value="progress:desc">Most marked first</option><option value="progress:asc">Least marked first</option><option value="status:asc">By status</option>
+                </select>
+                <ChevronDown className="w-4 h-4 absolute right-4 top-1/2 -translate-y-1/2 pointer-events-none" style={{ color: MUTED }} />
+              </div>
+              <div className="flex items-center gap-3 text-xs flex-shrink-0" style={{ color: MUTED }}>
+                <span>Showing <strong style={{ color: INK }}>{visibleAssessments.length}</strong> of {scopedAssessments.length}</span>
+                {hasFilters && <button type="button" onClick={clearFilters} className="font-extrabold px-3 h-8 rounded-full" style={{ color: 'var(--mm-accent-text)', background: 'rgba(234,88,12,0.10)' }}>Reset</button>}
+              </div>
             </div>
           )}
 
           {loading ? (
-            <div style={{ ...card, padding: 0, overflow: 'hidden' }}>
-              <div style={{ overflowX: 'auto' }}>
-                <table style={{ width: '100%', borderCollapse: 'collapse' }}>
-                  <thead>
-                    <tr>
-                      {['Assessment', 'Progress', 'Status', 'Actions'].map(h => (
-                        <th key={h} style={{ padding: '11px 14px', background: dark ? '#1f1f1f' : '#f9fafb', color: dark ? '#7b839a' : '#6b7280', fontSize: 11, fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.07em', textAlign: 'left', borderBottom: `1px solid ${dark ? '#262626' : '#e5e7eb'}` }}>{h}</th>
-                      ))}
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {[0, 1, 2].map(i => <SkeletonRow key={i} dark={dark} i={i} />)}
-                  </tbody>
-                </table>
-              </div>
+            <div className="space-y-3" aria-busy="true" aria-label="Loading">
+              {[0, 1, 2].map(i => (
+                <div key={i} className="rounded-3xl p-4 flex flex-col lg:flex-row lg:items-center gap-4" style={mmCardStyle}>
+                  <div className="flex items-center gap-3 flex-1"><MMSkel className="w-12 h-12" style={{ borderRadius: 16 }} /><div className="flex-1"><MMSkel className="h-4 w-1/2 mb-2" /><MMSkel className="h-3 w-1/4" /></div></div>
+                  <MMSkel className="h-3 lg:w-56" style={{ borderRadius: 99 }} />
+                  <div className="flex gap-2"><MMSkel className="h-10 w-20" style={{ borderRadius: 99 }} /><MMSkel className="h-10 w-20" style={{ borderRadius: 99 }} /></div>
+                </div>
+              ))}
             </div>
           ) : moduleAssessmentsAllTerms.length === 0 ? (
-            <div className="ta-card-enter" style={{ ...card, textAlign: 'center', padding: 60 }}>
-              <div style={{ width: 64, height: 64, borderRadius: 20, background: `linear-gradient(135deg, ${T.navy}, ${T.blueBright})`, display: 'flex', alignItems: 'center', justifyContent: 'center', margin: '0 auto 16px', animation: 'floatIcon 3.5s ease-in-out infinite' }}><FileText size={28} color="#fff" /></div>
-              <p className="ta-display" style={{ color: dark ? '#e8ecf4' : '#131313', fontWeight: 800, fontSize: 16, margin: '0 0 6px' }}>No Assessments Yet</p>
-              <p style={{ color: dark ? '#7b839a' : '#9ca3af', margin: '0 0 20px' }}>Create the first assessment for {navCourse?.name || 'this module'} in {navClass?.name || 'this class'}.</p>
-              <button className="ta-btn" onClick={openCreate} style={{ padding: '9px 20px', borderRadius: 10, border: 'none', background: `linear-gradient(135deg, ${T.navy}, ${T.blueBright})`, color: '#fff', fontWeight: 700, cursor: 'pointer' }}>
-                <Plus size={13} style={{ verticalAlign: 'middle', marginRight: 6 }} />New Assessment
-              </button>
-            </div>
+            <EmptyState Icon={FileText} title="No Assessments Yet"
+              action={<button type="button" onClick={openCreate} className="mm-cta mx-auto"><Plus className="w-4 h-4" /> New Assessment</button>}>
+              Create the first assessment for {navCourse?.name || 'this module'} in {navClass?.name || 'this class'}.
+            </EmptyState>
           ) : scopedAssessments.length === 0 ? (
-            /* ── Nothing for this module in the selected term. ── */
-            <div className="ta-card-enter" style={{ ...card, textAlign: 'center', padding: '56px 40px' }}>
-              <div style={{ width: 64, height: 64, borderRadius: 20, background: dark ? '#1f1f1f' : '#f3f4f6', border: `1px solid ${dark ? '#333333' : '#e5e7eb'}`, display: 'flex', alignItems: 'center', justifyContent: 'center', margin: '0 auto 16px' }}><Inbox size={26} color={dark ? '#5b6377' : '#9ca3af'} /></div>
-              <p className="ta-display" style={{ color: dark ? '#e8ecf4' : '#131313', fontWeight: 800, fontSize: 16, margin: '0 0 6px' }}>No assessment created in this term</p>
-              <p style={{ color: dark ? '#7b839a' : '#9ca3af', margin: '0 0 24px' }}>Nothing exists yet for {navCourse?.name || 'this module'} in <strong style={{ color: dark ? '#c4c9d4' : '#404040' }}>{termFilter}</strong>.</p>
-              <button
-                className="ta-btn"
-                onClick={openCreate}
-                style={{
-                  position: 'relative', overflow: 'hidden', display: 'inline-flex', alignItems: 'center', gap: 9,
-                  padding: '13px 28px', borderRadius: 14, border: 'none',
-                  background: `linear-gradient(135deg, ${T.navy}, ${T.blueBright})`,
-                  color: '#fff', fontSize: 14, fontWeight: 800, cursor: 'pointer',
-                  boxShadow: `0 10px 28px ${T.navy}66`,
-                }}
-              >
-                <span style={{ width: 24, height: 24, borderRadius: 8, background: 'rgba(255,255,255,0.18)', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
-                  <Plus size={14} />
-                </span>
-                New Assessment
-              </button>
-            </div>
+            <EmptyState Icon={Inbox} title="No assessment created in this term"
+              action={<button type="button" onClick={openCreate} className="mm-cta mx-auto"><Plus className="w-4 h-4" /> New Assessment</button>}>
+              Nothing exists yet for {navCourse?.name || 'this module'} in <strong style={{ color: INK }}>{termFilter}</strong>.
+            </EmptyState>
           ) : visibleAssessments.length === 0 ? (
-            <div className="ta-card-enter" style={{ ...card, textAlign: 'center', padding: 50 }}>
-              <Search size={30} color={dark ? '#3a4258' : '#d1d5db'} style={{ marginBottom: 12 }} />
-              <p style={{ color: dark ? '#e8ecf4' : '#131313', fontWeight: 700, fontSize: 15, margin: '0 0 4px' }}>No matches</p>
-              <p style={{ color: dark ? '#7b839a' : '#9ca3af', margin: '0 0 16px', fontSize: 13 }}>Try a different search term or clear your filters.</p>
-              <button onClick={() => { setSearchQuery(''); setStatusFilter('all'); }} className="ta-btn" style={{ padding: '8px 16px', borderRadius: 9, border: `1px solid ${dark ? '#333333' : '#e5e7eb'}`, background: 'transparent', color: dark ? '#e2e8f0' : '#404040', fontSize: 12, fontWeight: 600, cursor: 'pointer' }}>
-                Clear filters
-              </button>
-            </div>
+            <EmptyState Icon={Search} title="No matches" action={<button type="button" onClick={clearFilters} className="mm-chip-btn mx-auto"><X className="w-3.5 h-3.5" /> Clear filters</button>}>
+              Try a different search term or clear your filters.
+            </EmptyState>
           ) : (
-            <div style={{ ...card, padding: 0, overflow: 'hidden', borderRadius: 18, boxShadow: dark ? '0 12px 32px rgba(0,0,0,0.28)' : '0 8px 24px rgba(15,23,42,0.06)' }}>
-              <div style={{ overflowX: 'auto' }}>
-                <table style={{ width: '100%', borderCollapse: 'collapse' }}>
-                  <thead>
-                    <tr>
-                      <SortHeader label="Assessment" sortKey="title" />
-                      <SortHeader label="Progress" sortKey="progress" />
-                      <SortHeader label="Status" sortKey="status" />
-                      <th style={{ padding: '11px 14px', background: dark ? '#1f1f1f' : '#f9fafb', color: dark ? '#7b839a' : '#6b7280', fontSize: 11, fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.07em', textAlign: 'left', borderBottom: `1px solid ${dark ? '#262626' : '#e5e7eb'}` }}>Actions</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {visibleAssessments.map((a, i) => {
-                      const isLocked = a.submission_status === 'submitted' || a.submission_status === 'approved';
-                      const progressPct = a.student_count > 0 ? Math.round((a.marked_count / a.student_count) * 100) : 0;
-                      const typeMeta = ASSESSMENT_TYPES.find(t => t.key === a.type);
-                      const statusAccent = { draft: '#9ca3af', submitted: T.amber, approved: T.green, rejected: T.red }[a.submission_status] || '#9ca3af';
-                      return (
-                        <tr
-                          key={a._id || a.id}
-                          className="ta-row-enter ta-row"
-                          style={{ animationDelay: `${Math.min(i, 10) * 0.035}s`, position: 'relative', background: i % 2 === 0 ? 'transparent' : (dark ? '#ffffff04' : '#fafafa'), borderBottom: `1px solid ${dark ? '#262626' : '#f1f5f9'}` }}
-                          onMouseEnter={e => { e.currentTarget.style.background = dark ? '#1f1f1f88' : '#f4f7ff'; }}
-                          onMouseLeave={e => { e.currentTarget.style.background = i % 2 === 0 ? 'transparent' : (dark ? '#ffffff04' : '#fafafa'); }}
-                        >
-                          <td style={{ padding: '12px 14px 12px 18px', position: 'relative' }}>
-                            <div style={{ position: 'absolute', left: 0, top: 8, bottom: 8, width: 3, borderRadius: 2, background: statusAccent, opacity: 0.7 }} />
-                            <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-                              {typeMeta && (
-                                <span title={typeMeta.label} style={{ flexShrink: 0, width: 30, height: 30, borderRadius: 9, background: `${typeMeta.color}18`, border: `1px solid ${typeMeta.color}35`, display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 10, fontWeight: 800, color: typeMeta.color }}>
-                                  {a.type}
-                                </span>
-                              )}
-                              <div style={{ minWidth: 0 }}>
-                                <div style={{ fontWeight: 700, fontSize: 13, color: dark ? '#e8ecf4' : '#131313' }}>{a.title} <span className="ta-mono" style={{ fontWeight: 600, fontSize: 11, color: dark ? '#7b839a' : '#9ca3af' }}>· out of {a.max_marks}</span></div>
-                                {a.review_note && (
-                                  <div style={{ display: 'flex', alignItems: 'center', gap: 4, marginTop: 4, padding: '3px 8px', borderRadius: 6, background: 'rgba(239,68,68,0.08)', border: '1px solid rgba(239,68,68,0.2)' }}>
-                                    <AlertCircle size={10} color={T.red} />
-                                    <span style={{ fontSize: 11, color: T.red }}>{a.review_note}</span>
-                                  </div>
-                                )}
-                              </div>
-                            </div>
-                          </td>
-                          <td style={{ padding: '11px 14px' }}>
-                            <div style={{ display: 'flex', alignItems: 'center', gap: 9 }}>
-                              <ProgressRing pct={progressPct} size={30} stroke={3.5} dark={dark} />
-                              <span className="ta-mono" style={{ fontSize: 11, fontWeight: 600, color: dark ? '#7b839a' : '#6b7280', whiteSpace: 'nowrap' }}>{a.marked_count}/{a.student_count}</span>
-                              {progressPct === 100 && <Sparkles size={12} color={T.gold} className="ta-sparkle" />}
-                            </div>
-                          </td>
-                          <td style={{ padding: '11px 14px' }}><StatusBadge status={a.submission_status} /></td>
-                          <td style={{ padding: '11px 14px' }}>
-                            <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
-                              <button className="ta-btn ta-icon-btn" onClick={() => openMarks(a)} style={{ display: 'flex', alignItems: 'center', gap: 5, padding: '6px 11px', borderRadius: 8, border: `1px solid ${dark ? '#333333' : '#e5e7eb'}`, background: dark ? '#1f1f1f' : '#f9fafb', color: dark ? '#e2e8f0' : '#404040', fontSize: 11, fontWeight: 600, cursor: 'pointer' }}>
-                                <Users size={11} /> Marks
-                              </button>
-                              {a.is_shared && (
-                                <button className="ta-btn ta-icon-btn" onClick={() => setAttemptsModal(a)} style={{ display: 'flex', alignItems: 'center', gap: 5, padding: '6px 11px', borderRadius: 8, border: `1px solid ${dark ? '#333333' : '#e5e7eb'}`, background: dark ? '#1f1f1f' : '#f9fafb', color: dark ? '#e2e8f0' : '#404040', fontSize: 11, fontWeight: 600, cursor: 'pointer' }}>
-                                  <BarChart3 size={11} /> Results
-                                </button>
-                              )}
-                              {!isLocked && (
-                                <>
-                                  <button className="ta-btn ta-icon-btn" onClick={() => openEdit(a)} style={{ display: 'flex', alignItems: 'center', gap: 5, padding: '6px 11px', borderRadius: 8, border: `1px solid ${dark ? '#333333' : '#e5e7eb'}`, background: dark ? '#1f1f1f' : '#f9fafb', color: dark ? '#e2e8f0' : '#404040', fontSize: 11, fontWeight: 600, cursor: 'pointer' }}>
-                                    <Edit2 size={11} /> Edit
-                                  </button>
-                                  {hasRecordedMarks(a) ? (
-                                    <button
-                                      disabled
-                                      title={deleteBlockedReason(a)}
-                                      className="ta-icon-btn"
-                                      style={{ display: 'flex', alignItems: 'center', gap: 5, padding: '6px 11px', borderRadius: 8, border: `1px solid ${dark ? '#333333' : '#e5e7eb'}`, background: dark ? '#1a1a1a' : '#f3f4f6', color: dark ? '#4a5568' : '#9ca3af', fontSize: 11, fontWeight: 600, cursor: 'not-allowed' }}
-                                    >
-                                      <Lock size={11} /> Delete
-                                    </button>
-                                  ) : (
-                                    <button className="ta-btn ta-icon-btn" onClick={() => confirmDelete(a)} style={{ display: 'flex', alignItems: 'center', gap: 5, padding: '6px 11px', borderRadius: 8, border: '1px solid rgba(239,68,68,0.3)', background: 'rgba(239,68,68,0.07)', color: T.red, fontSize: 11, fontWeight: 600, cursor: 'pointer' }}>
-                                      <Trash2 size={11} /> Delete
-                                    </button>
-                                  )}
-                                </>
-                              )}
-                            </div>
-                          </td>
-                        </tr>
-                      );
-                    })}
-                  </tbody>
-                </table>
-              </div>
-            </div>
+            <ul className="space-y-3">
+              {visibleAssessments.map((a, i) => {
+                const isLocked = a.submission_status === 'submitted' || a.submission_status === 'approved';
+                const progressPct = a.student_count > 0 ? Math.round((a.marked_count / a.student_count) * 100) : 0;
+                const typeMeta = ASSESSMENT_TYPES.find(t => t.key === a.type);
+                const typeColor = TYPE_VAR[a.type] || 'var(--mm-muted)';
+                const st = STATUS_META[a.submission_status] || STATUS_META.draft;
+                return (
+                  <li key={a._id || a.id} className="mm-ann-card mm-rise rounded-3xl p-4 flex flex-col lg:flex-row lg:items-center gap-3 lg:gap-5"
+                    style={{ ...mmCardStyle, animationDelay: `${Math.min(i, 10) * 40}ms` }}>
+                    <span className="flex items-center gap-3.5 min-w-0 lg:flex-1">
+                      <span title={typeMeta?.label} className="w-12 h-12 rounded-2xl flex items-center justify-center flex-shrink-0 font-display font-extrabold text-sm"
+                        style={{ color: typeColor, background: tint(14), border: `1px solid ${LINE}` }}>{a.type}</span>
+                      <span className="min-w-0">
+                        <span className="flex items-center gap-2 flex-wrap">
+                          <span className="font-bold text-[15px] leading-snug">{a.title}</span>
+                          <Pill color={st.color} Icon={st.Icon}>{st.label}</Pill>
+                        </span>
+                        <span className="block text-xs mt-0.5" style={{ color: MUTED }}>{typeMeta?.label || a.type} · out of {a.max_marks}</span>
+                        {a.review_note && (
+                          <span className="flex items-start gap-1.5 mt-2 text-xs px-2.5 py-1.5 rounded-xl" style={{ background: 'rgba(239,68,68,0.10)', border: '1px solid rgba(239,68,68,0.28)', color: 'var(--mm-bad)' }}>
+                            <AlertCircle className="w-3.5 h-3.5 flex-shrink-0 mt-px" /> {a.review_note}
+                          </span>
+                        )}
+                      </span>
+                    </span>
+
+                    <span className="lg:w-60 flex-shrink-0">
+                      <span className="flex items-center justify-between text-xs mb-1.5">
+                        <span style={{ color: MUTED }}>Marks recorded</span>
+                        <span className="font-extrabold tabular-nums inline-flex items-center gap-1.5">
+                          {progressPct === 100 && <Sparkles className="w-3.5 h-3.5" style={{ color: 'var(--mm-warn)' }} />}
+                          {a.marked_count}/{a.student_count}
+                        </span>
+                      </span>
+                      <span className="block h-2.5 rounded-full" style={{ background: 'var(--mm-track)' }}>
+                        <span className="block h-full rounded-full" style={{ width: `${progressPct}%`, background: progressPct === 100 ? 'var(--mm-ok)' : ACCENT_GRAD, transition: 'width .6s' }} />
+                      </span>
+                    </span>
+
+                    <span className="flex flex-wrap gap-2 flex-shrink-0">
+                      <button type="button" onClick={() => openMarks(a)} className="mm-chip-btn primary"><Users className="w-3.5 h-3.5" /> Marks</button>
+                      {a.is_shared && <button type="button" onClick={() => setAttemptsModal(a)} className="mm-chip-btn"><BarChart3 className="w-3.5 h-3.5" /> Results</button>}
+                      {!isLocked && (
+                        <>
+                          <button type="button" onClick={() => openEdit(a)} className="mm-chip-btn"><Edit2 className="w-3.5 h-3.5" /> Edit</button>
+                          {hasRecordedMarks(a)
+                            ? <button type="button" disabled title={deleteBlockedReason(a)} className="mm-chip-btn"><Lock className="w-3.5 h-3.5" /> Delete</button>
+                            : <button type="button" onClick={() => confirmDelete(a)} className="mm-chip-btn danger"><Trash2 className="w-3.5 h-3.5" /> Delete</button>}
+                        </>
+                      )}
+                    </span>
+                  </li>
+                );
+              })}
+            </ul>
           )}
         </>
       )}
