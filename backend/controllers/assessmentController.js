@@ -160,17 +160,19 @@ function shorthandTitle(title) {
   return `${initials}${num}`;
 }
 
+// EDUPLA brand colours: the orange used across the app (#ea580c → #c2410c) on a
+// warm near-black. `gold`/`goldSoft` now hold the soft-orange accent line.
 const PDF_THEME = {
-  gradientFrom: '#0b4f49',
-  gradientTo: '#082e2a',
-  bannerDark: '#01140f',
-  subtitleBand: '#062621',
-  gold: '#d4af37',
-  goldSoft: '#f4e4b8',
-  headerBg: '#f0fdfa',
-  headerBorder: '#0b4f49',
-  headerText: '#0b4f49',
-  rowBorder: '#475569',
+  gradientFrom: '#ea580c',
+  gradientTo: '#c2410c',
+  bannerDark: '#1c1917',
+  subtitleBand: '#1c1917',
+  gold: '#fb923c',
+  goldSoft: '#fed7aa',
+  headerBg: '#fff7ed',
+  headerBorder: '#c2410c',
+  headerText: '#9a3412',
+  rowBorder: '#57534e',
   zebra: '#f8fafc',
   text: '#1e293b',
   textMuted: '#64748b',
@@ -180,8 +182,22 @@ const PDF_THEME = {
   failBg: '#fee2e2',
 };
 
-// Three-band title banner spanning the full page width — a gradient teal
-// title band, a darker teal subtitle band, and a thin gold accent line
+/* Orders mark-sheet rows by performance for the exported files:
+   students with a score first (highest → lowest, ties alphabetical), then students
+   who submitted but are not graded yet, then students who did not attempt (alphabetical).
+   When nobody has a score yet this naturally falls back to an alphabetical list. */
+function sortByPerformance(rows, { score, attempted, name }) {
+  const tier = (r) => (score(r) != null ? 0 : attempted(r) ? 1 : 2);
+  return [...rows].sort((a, b) => {
+    const ta = tier(a), tb = tier(b);
+    if (ta !== tb) return ta - tb;
+    if (ta === 0 && score(a) !== score(b)) return score(b) - score(a);
+    return (name(a) || '').localeCompare(name(b) || '');
+  });
+}
+
+// Three-band title banner spanning the full page width — an orange gradient
+// title band, a warm-black subtitle band, and a thin soft-orange accent line
 // closing it off. Pairs with pdfDrawFooter, which carries the EDUPLA
 // wordmark and generation timestamp at the bottom of every page instead.
 function pdfDrawBanner(doc, { title, subtitle }) {
@@ -202,7 +218,7 @@ function pdfDrawBanner(doc, { title, subtitle }) {
   // ── Subtitle band ──
   if (subtitle) {
     doc.rect(0, y, pageWidth, subtitleH).fill(PDF_THEME.subtitleBand);
-    doc.font('Helvetica-Oblique').fontSize(9.5).fillColor('#e6fffa')
+    doc.font('Helvetica-Oblique').fontSize(9.5).fillColor('#ffedd5')
       .text(subtitle, 0, y + subtitleH / 2 - 5, { width: pageWidth, align: 'center' });
     y += subtitleH;
   }
@@ -4037,7 +4053,7 @@ exports.studentDownloadAttemptResponsePdf = async (req, res) => {
     doc.pipe(res);
 
     pdfDrawBanner(doc, {
-      title: `EDUPLA - ${assessment.title}`,
+      title: `${assessment.title}`,
       subtitle: `${assessment.course_name || ''}  •  Attempt ${attempt.attempt_number}  •  ${assessment.term || ''} ${assessment.academic_year || ''}`,
     });
 
@@ -4230,7 +4246,7 @@ exports.teacherDownloadOverallExcel = async (req, res) => {
     });
     headerRow.height = 30;
 
-    result.rows.forEach((r, i) => {
+    sortByPerformance(result.rows, { score: r => r.percentage, attempted: r => r.status !== 'not_attempted', name: r => r.student_name }).forEach((r, i) => {
       const dataRow = ws.getRow(headerRowIdx + 1 + i);
       const stripe = i % 2 === 1;
       const rowFill = stripe ? XL_THEME.stripe : XL_THEME.white;
@@ -4300,7 +4316,7 @@ exports.teacherDownloadOverallPdf = async (req, res) => {
     doc.pipe(res);
 
     pdfDrawBanner(doc, {
-      title: `EDUPLA - Overall — ${typeLabel}s`,
+      title: `Overall — ${typeLabel}s`,
       subtitle: `${result.course.name}  •  ${result.class.name}  •  ${term} ${academic_year}`,
     });
 
@@ -4309,8 +4325,8 @@ exports.teacherDownloadOverallPdf = async (req, res) => {
     const withPct = result.rows.filter(r => r.percentage != null);
     const avg = withPct.length ? Math.round(withPct.reduce((s, r) => s + r.percentage, 0) / withPct.length) : null;
     pdfDrawStatChips(doc, [
-      { label: 'Students', value: result.rows.length, color: '#0f766e' },
-      { label: 'Class average', value: avg != null ? `${avg}%` : '—', color: '#0891b2' },
+      { label: 'Students', value: result.rows.length, color: '#ea580c' },
+      { label: 'Class average', value: avg != null ? `${avg}%` : '—', color: '#d97706' },
       { label: 'Passed', value: passedCount, color: PDF_THEME.pass },
       { label: 'Failed', value: failedCount, color: PDF_THEME.fail },
     ]);
@@ -4331,7 +4347,8 @@ exports.teacherDownloadOverallPdf = async (req, res) => {
       { label: 'Decision', width: 62, align: 'center' },
     ];
 
-    const rows = result.rows.map((r, i) => {
+    const rankedRows = sortByPerformance(result.rows, { score: r => r.percentage, attempted: r => r.status !== 'not_attempted', name: r => r.student_name });
+    const rows = rankedRows.map((r, i) => {
       const decisionColIndex = cols.length - 1;
       const decisionColor = r.decision === 'C' ? PDF_THEME.pass : (r.decision === 'NYC' ? PDF_THEME.fail : undefined);
       return {
@@ -4469,7 +4486,7 @@ exports.teacherDownloadAttemptsExcel = async (req, res) => {
     const shorthand = shorthandTitle(assessment.title);
     const scoreLabel = `${shorthand} /${maxMarks}`;
 
-    const rows = students.map((s, i) => {
+    const rowsUnsorted = students.map((s, i) => {
       const list = byStudent[s._id.toString()] || [];
       const graded = list.filter(a => a.status === 'graded');
       const best = [...graded].sort((a, b) => b.total_score - a.total_score)[0];
@@ -4484,6 +4501,8 @@ exports.teacherDownloadAttemptsExcel = async (req, res) => {
         status: needsGrading ? 'needs_grading' : (list.length ? 'graded' : 'not_attempted'),
       };
     });
+    // Same ranking as the PDF: best performance first, then pending, then not attempted.
+    const rows = sortByPerformance(rowsUnsorted, { score: r => r.bestScore, attempted: r => r.status !== 'not_attempted', name: r => r.student_name });
 
     const passedCount = rows.filter(r => r.decision === 'C').length;
     const failedCount = rows.filter(r => r.decision === 'NYC').length;
@@ -4602,7 +4621,7 @@ exports.teacherDownloadAttemptsPdf = async (req, res) => {
     doc.pipe(res);
 
     pdfDrawBanner(doc, {
-      title: `EDUPLA - ${assessment.title}`,
+      title: `${assessment.title}`,
       subtitle: `${assessment.course_id?.name || ''}  •  ${assessment.class_id?.name || ''}`,
     });
 
@@ -4631,8 +4650,8 @@ exports.teacherDownloadAttemptsPdf = async (req, res) => {
     const avg = withPct.length ? Math.round(withPct.reduce((s, b) => s + b.percentage, 0) / withPct.length) : null;
 
     pdfDrawStatChips(doc, [
-      { label: 'Students', value: students.length, color: '#0f766e' },
-      { label: 'Class average', value: avg != null ? `${avg}%` : '—', color: '#0891b2' },
+      { label: 'Students', value: students.length, color: '#ea580c' },
+      { label: 'Class average', value: avg != null ? `${avg}%` : '—', color: '#d97706' },
       { label: 'Passed', value: passedCount, color: PDF_THEME.pass },
       { label: 'Failed', value: failedCount, color: PDF_THEME.fail },
     ]);
@@ -4646,7 +4665,9 @@ exports.teacherDownloadAttemptsPdf = async (req, res) => {
       { label: 'Decision', width: 68, align: 'center' },
     ];
 
-    const rows = bestByStudent.map((b, i) => ({
+    // Best performance first once anyone has submitted; "No." follows that ranking.
+    const ranked = sortByPerformance(bestByStudent, { score: b => b.bestScore, attempted: b => b.attempted, name: b => b.student.name });
+    const rows = ranked.map((b, i) => ({
       cells: [
         i + 1, b.student.name || '',
         b.bestScore != null ? Math.round(b.bestScore) : '—',

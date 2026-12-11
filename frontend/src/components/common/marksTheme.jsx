@@ -87,6 +87,8 @@ export const MM_THEME_CSS = `
 }
 @keyframes mmSpin { to { transform: rotate(360deg); } }
 .mm-spin { animation: mmSpin .8s linear infinite; }
+.mm-noscroll { scrollbar-width: none; -ms-overflow-style: none; }
+.mm-noscroll::-webkit-scrollbar { display: none; }
 .mm-lift { transition: transform .18s ease, border-color .18s ease, box-shadow .18s ease; }
 .mm-lift:hover { transform: translateY(-3px); border-color: rgba(234,88,12,0.45) !important; }
 @media (prefers-reduced-motion: reduce) { .mm-spin { animation: none; } .mm-lift:hover { transform: none; } }
