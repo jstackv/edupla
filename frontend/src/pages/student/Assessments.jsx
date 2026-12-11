@@ -466,6 +466,10 @@ export default function StudentAssessments() {
     return c;
   }, [assessments]);
 
+  const hasAttempted = useMemo(
+    () => assessments.some(a => (a.attempts_used || 0) > 0 || a.in_progress_attempt_id || a.best_score != null || a.has_pending_grading),
+    [assessments],
+  );
   const graded = useMemo(() => assessments.filter(a => a.best_score != null && a.max_marks), [assessments]);
   const avg = graded.length ? Math.round(graded.reduce((s, a) => s + (a.best_score / a.max_marks) * 100, 0) / graded.length) : null;
   const line = graded[0]?.passing_line ?? 50;
@@ -522,27 +526,31 @@ export default function StudentAssessments() {
         <div className="space-y-4">
           {spotlight && <Spotlight item={spotlight} onOpen={setInstructionsFor} />}
 
-          <div className="grid gap-4 md:grid-cols-[300px_minmax(0,1fr)]">
-            <MMResultCard label="Your average" pct={avg} line={line} decision={null} waiting={avg == null ? 'No graded assessment yet' : `Average of ${graded.length} graded assessment${graded.length === 1 ? '' : 's'}`}
-              rows={[
-                { label: 'Assigned', value: assessments.length },
-                { label: 'Graded', value: `${graded.length} / ${assessments.length}` },
-                { label: 'In progress', value: counts.progress },
-                { label: 'Still to do', value: counts.todo },
-              ]}
-              note={`${completion}% of your assessments are graded.`} />
-            <section className="rounded-3xl p-4 sm:p-5 min-w-0" style={mmCardStyle}>
-              <div className="flex flex-wrap items-baseline justify-between gap-2 mb-1">
-                <h2 className="font-display font-extrabold text-lg">Your scores</h2>
-                <span className="text-xs" style={{ color: MUTED }}>Each point is one assessment</span>
-              </div>
-              {chartRows.length === 0 ? (
-                <p className="text-sm text-center py-16" style={{ color: MUTED }}>Your scores will appear here after your first graded assessment.</p>
-              ) : (
-                <MMChart rows={chartRows} line={line} activeId={activeId} onActive={setActiveId} label="Your scores" />
-              )}
-            </section>
-          </div>
+          {/* Progress + scores only appear once the student has attempted something,
+              so an empty dashboard never makes it look like nothing was posted. */}
+          {hasAttempted && (
+            <div className="grid gap-4 md:grid-cols-[300px_minmax(0,1fr)]">
+              <MMResultCard label="Your average" pct={avg} line={line} decision={null} waiting={avg == null ? 'No graded assessment yet' : `Average of ${graded.length} graded assessment${graded.length === 1 ? '' : 's'}`}
+                rows={[
+                  { label: 'Assigned', value: assessments.length },
+                  { label: 'Graded', value: `${graded.length} / ${assessments.length}` },
+                  { label: 'In progress', value: counts.progress },
+                  { label: 'Still to do', value: counts.todo },
+                ]}
+                note={`${completion}% of your assessments are graded.`} />
+              <section className="rounded-3xl p-4 sm:p-5 min-w-0" style={mmCardStyle}>
+                <div className="flex flex-wrap items-baseline justify-between gap-2 mb-1">
+                  <h2 className="font-display font-extrabold text-lg">Your scores</h2>
+                  <span className="text-xs" style={{ color: MUTED }}>Each point is one assessment</span>
+                </div>
+                {chartRows.length === 0 ? (
+                  <p className="text-sm text-center py-16" style={{ color: MUTED }}>Your scores will appear here after your first graded assessment.</p>
+                ) : (
+                  <MMChart rows={chartRows} line={line} activeId={activeId} onActive={setActiveId} label="Your scores" />
+                )}
+              </section>
+            </div>
+          )}
 
           {/* Filters */}
           <div className="rounded-3xl p-3 flex flex-col lg:flex-row lg:items-center gap-3" style={mmCardStyle}>
