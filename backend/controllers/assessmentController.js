@@ -703,7 +703,8 @@ exports.adminStudentReport = async (req, res) => {
       .populate('students', '_id name')
       .lean();
 
-    const assessmentFilter = {};
+    // Recorded marks only — online quizzes are a separate record (see teacherMarksSummary).
+    const assessmentFilter = { mode: { $ne: 'quiz' } };
     if (studentClass) assessmentFilter.class_id = studentClass._id;
     if (term) assessmentFilter.term = term;
     if (year) assessmentFilter.academic_year = year;
@@ -883,7 +884,8 @@ exports.adminClassReport = async (req, res) => {
      * shared with other classes may have its own separate assessments there,
      * which must not bleed into this class's report.
      */
-    const assessmentFilter = { course_id: { $in: courseIds }, class_id: req.params.classId };
+    // Recorded marks only — online quizzes are a separate record (see teacherMarksSummary).
+    const assessmentFilter = { course_id: { $in: courseIds }, class_id: req.params.classId, mode: { $ne: 'quiz' } };
     if (term) assessmentFilter.term = term;
     if (year) assessmentFilter.academic_year = year;
 
@@ -2554,8 +2556,12 @@ exports.teacherMarksSummary = async (req, res) => {
     const cls = await Class.findById(class_id).populate('students', 'name').lean();
     if (!cls) return res.status(404).json({ message: 'Class not found' });
 
+    // Recorded-marks assessments only. An online quiz may share a title/type with a
+    // recorded one (e.g. both called "Formative Assessment") but is a separate record
+    // that lives on the Online Assessments page — including it made the report show
+    // one extra Formative column.
     const assessments = await Assessment.find({
-      course_id, class_id, teacher_id: req.user.id, term, academic_year,
+      course_id, class_id, teacher_id: req.user.id, term, academic_year, mode: { $ne: 'quiz' },
     }).sort({ created_at: 1 }).lean();
 
     const submissions = await AssessmentSubmission.find({ assessment_id: { $in: assessments.map(a => a._id) } }).lean();
@@ -2679,7 +2685,7 @@ exports.studentGetMyMarks = async (req, res) => {
     const activeYear = await getActiveYearDoc(ownerId);
 
     // Every assessment of the student's class(es); the years they span drive the year picker.
-    const allAssessments = await Assessment.find({ class_id: { $in: classIds } })
+    const allAssessments = await Assessment.find({ class_id: { $in: classIds }, mode: { $ne: 'quiz' } })
       .select('title course_id class_id type term academic_year max_marks mode created_at').sort({ created_at: 1 }).lean();
     const years = [...new Set(allAssessments.map(a => a.academic_year))].sort().reverse();
     if (activeYear?.name && !years.includes(activeYear.name)) years.unshift(activeYear.name);
