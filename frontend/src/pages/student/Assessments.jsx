@@ -39,9 +39,9 @@ function formatRemaining(ms) {
   if (ms <= 0) return 'closed';
   const s = Math.floor(ms / 1000);
   const d = Math.floor(s / 86400), h = Math.floor((s % 86400) / 3600), m = Math.floor((s % 3600) / 60), sec = s % 60;
-  if (d > 0) return `${d}d ${h}h ${m}m`;
-  if (h > 0) return `${h}h ${m}m`;
-  return `${m}m ${sec}s`;
+  if (d > 0) return `${d} day${d > 1 ? 's' : ''} ${h} h`;
+  if (h > 0) return `${h} h ${m} min`;
+  return m > 0 ? `${m} min ${String(sec).padStart(2, '0')} s` : `${sec} s`;
 }
 
 function statusInfo(a) {
@@ -381,25 +381,37 @@ function AssessmentRow({ a, onOpen, onViewResult }) {
 function Spotlight({ item, onOpen }) {
   const { a, reason } = item;
   const now = useNow(1000);
-  const remaining = reason === 'progress' || !a.expires_at ? null : new Date(a.expires_at) - now;
+  const closesIn = reason === 'progress' || !a.expires_at ? null : new Date(a.expires_at) - now;
+  const resume = reason === 'progress';
+  const Chip = ({ icon: Icon, children, tone }) => (
+    <span className="inline-flex items-center gap-1.5 text-[11px] font-bold px-2.5 py-1 rounded-full whitespace-nowrap"
+      style={{ background: 'var(--mm-soft)', border: `1px solid ${LINE}`, color: tone || MUTED }}>
+      <Icon className="w-3.5 h-3.5" /> {children}
+    </span>
+  );
   return (
     <button type="button" onClick={() => onOpen(a)} className="w-full text-left rounded-3xl p-4 sm:p-5 flex items-center gap-4 transition hover:brightness-110"
       style={{ background: 'linear-gradient(135deg, rgba(234,88,12,0.18), rgba(234,88,12,0.06))', border: '1px solid rgba(234,88,12,0.45)' }}>
       <span className="w-12 h-12 rounded-2xl flex items-center justify-center text-white flex-shrink-0" style={{ background: ACCENT_GRAD }}>
-        {reason === 'progress' ? <Hourglass className="w-6 h-6" /> : <Flame className="w-6 h-6" />}
+        {resume ? <Hourglass className="w-6 h-6" /> : <Rocket className="w-6 h-6" />}
       </span>
       <span className="min-w-0 flex-1">
-        <span className="block text-[11px] font-extrabold uppercase tracking-wide" style={{ color: 'var(--mm-accent-text)' }}>
-          {reason === 'progress' ? 'Continue where you left off' : 'Closing soon — don\'t miss it'}
+        <span className="flex items-center gap-2 text-[11px] font-extrabold uppercase tracking-wide" style={{ color: resume ? 'var(--mm-accent-text)' : 'var(--mm-ok)' }}>
+          <span className="w-2 h-2 rounded-full" style={{ background: 'currentColor' }} />
+          {resume ? 'In progress — continue where you left off' : 'Ready to start — open now'}
         </span>
-        <span className="block font-display font-extrabold text-lg truncate">{a.title}</span>
-        <span className="block text-xs mt-0.5" style={{ color: MUTED }}>
-          {a.module_name} · {a.duration_minutes} min to answer
-          {remaining != null && <> · <strong style={{ color: remaining <= 3600000 ? 'var(--mm-bad)' : INK }}>{formatRemaining(remaining)}</strong> left to start</>}
+        <span className="block font-display font-extrabold text-lg truncate mt-0.5">{a.title}</span>
+        <span className="block text-xs" style={{ color: MUTED }}>{a.module_name}</span>
+        <span className="flex flex-wrap gap-1.5 mt-2">
+          <Chip icon={Clock}>{a.duration_minutes} min to answer once you start</Chip>
+          {!resume && a.expires_at && <Chip icon={CalendarClock}>Open until {fmtDate(a.expires_at)}</Chip>}
+          {!resume && closesIn != null && closesIn > 0 && (
+            <Chip icon={Hourglass} tone={closesIn <= 3600000 ? 'var(--mm-bad)' : INK}>Closes in {formatRemaining(closesIn)}</Chip>
+          )}
         </span>
       </span>
       <span className="hidden sm:inline-flex items-center gap-1.5 h-10 px-5 rounded-full text-xs font-extrabold text-white flex-shrink-0" style={{ background: ACCENT_GRAD }}>
-        {reason === 'progress' ? <><PlayCircle className="w-4 h-4" /> Resume</> : <><Rocket className="w-4 h-4" /> View &amp; Start</>}
+        {resume ? <><PlayCircle className="w-4 h-4" /> Resume</> : <><Rocket className="w-4 h-4" /> View &amp; Start</>}
         <ChevronRight className="w-4 h-4" />
       </span>
     </button>
@@ -453,10 +465,10 @@ export default function StudentAssessments() {
   const spotlight = useMemo(() => {
     const inProg = assessments.find(a => a.in_progress_attempt_id);
     if (inProg) return { a: inProg, reason: 'progress' };
-    const urgent = assessments
-      .filter(a => a.can_start && !a.expired && !a.not_yet_available && a.expires_at)
-      .sort((x, y) => new Date(x.expires_at) - new Date(y.expires_at))[0];
-    if (urgent) { const d = daysUntil(urgent.expires_at); if (d != null && d <= 3) return { a: urgent, reason: 'urgent' }; }
+    const ready = assessments
+      .filter(a => a.can_start && !a.expired && !a.not_yet_available)
+      .sort((x, y) => (x.expires_at ? +new Date(x.expires_at) : Infinity) - (y.expires_at ? +new Date(y.expires_at) : Infinity))[0];
+    if (ready) return { a: ready, reason: 'ready' };
     return null;
   }, [assessments]);
 
