@@ -11,7 +11,7 @@ import toast from 'react-hot-toast';
 import StudentResultModal from '../../components/common/StudentResultModal';
 import {
   ClipboardCheck, Clock, RotateCcw, CalendarClock, CheckCircle2, PlayCircle, Inbox, Award, Hourglass,
-  Sparkles, ListChecks, BookOpen, TimerReset, Search, X, Flame, Rocket, BarChart3, ChevronRight, Info, AlertCircle,
+  Sparkles, ListChecks, BookOpen, TimerReset, Search, X, Flame, Rocket, BarChart3, ChevronRight, ChevronDown, ArrowUpDown, Info, AlertCircle,
 } from 'lucide-react';
 import {
   ACCENT, ACCENT_GRAD, INK, MUTED, LINE, MM_THEME_CSS, mmCardStyle, mmStatusColor, MMSheet, MMChart, MMResultCard, MMSkel, tint, whole,
@@ -552,33 +552,65 @@ export default function StudentAssessments() {
             </div>
           )}
 
-          {/* Filters */}
-          <div className="rounded-3xl p-3 flex flex-col lg:flex-row lg:items-center gap-3" style={mmCardStyle}>
-            <div className="relative flex-1 min-w-[200px]">
-              <Search className="w-4 h-4 absolute left-3.5 top-1/2 -translate-y-1/2" style={{ color: MUTED }} />
-              <input value={query} onChange={e => setQuery(e.target.value)} placeholder="Search assessments, modules, teachers…"
-                className="mm-field w-full pl-10 pr-9 h-11 rounded-2xl text-sm"
-                style={{ background: 'var(--mm-soft)', border: `1px solid ${LINE}`, color: INK }} />
-              {query && <button type="button" onClick={() => setQuery('')} className="absolute right-3 top-1/2 -translate-y-1/2" aria-label="Clear"><X className="w-4 h-4" style={{ color: MUTED }} /></button>}
-            </div>
-            <div className="flex flex-wrap gap-2">
-              {FILTERS.map(f => {
-                const on = filter === f.key;
-                return (
-                  <button key={f.key} type="button" onClick={() => setFilter(f.key)}
-                    className="inline-flex items-center gap-2 px-3.5 h-11 rounded-2xl text-sm font-bold transition-colors"
-                    style={on ? { background: ACCENT, color: '#fff', boxShadow: '0 12px 24px -12px #ea580c' } : { background: 'var(--mm-soft)', color: 'var(--mm-nav)', border: `1px solid ${LINE}` }}>
-                    <f.icon className="w-4 h-4" /> {f.label}
-                    <span className="text-[11px] font-extrabold px-1.5 rounded-full" style={{ background: on ? 'rgba(255,255,255,0.22)' : 'var(--mm-soft2)' }}>{counts[f.key]}</span>
+          {/* Search, sort and filters — row 1: find & order, row 2: quick status filters */}
+          <div className="rounded-3xl p-3 sm:p-4 space-y-3" style={mmCardStyle}>
+            <div className="flex flex-col sm:flex-row gap-3">
+              <div className="relative flex-1 min-w-0">
+                <Search className="w-4 h-4 absolute left-4 top-1/2 -translate-y-1/2 pointer-events-none" style={{ color: MUTED }} />
+                <input value={query} onChange={e => setQuery(e.target.value)} placeholder="Search by title, module or teacher"
+                  aria-label="Search assessments"
+                  className="mm-field w-full pl-11 pr-10 h-12 rounded-full text-sm"
+                  style={{ background: 'var(--mm-soft)', border: `1px solid ${LINE}`, color: INK }} />
+                {query && (
+                  <button type="button" onClick={() => setQuery('')} aria-label="Clear search"
+                    className="absolute right-3 top-1/2 -translate-y-1/2 w-6 h-6 rounded-full flex items-center justify-center"
+                    style={{ background: 'var(--mm-soft2)' }}>
+                    <X className="w-3.5 h-3.5" style={{ color: MUTED }} />
                   </button>
-                );
-              })}
+                )}
+              </div>
+              <div className="relative sm:w-64 flex-shrink-0">
+                <ArrowUpDown className="w-4 h-4 absolute left-4 top-1/2 -translate-y-1/2 pointer-events-none" style={{ color: MUTED }} />
+                <select value={sort} onChange={e => setSort(e.target.value)} aria-label="Sort assessments"
+                  className="mm-field appearance-none w-full h-12 rounded-full pl-11 pr-10 text-sm font-bold cursor-pointer"
+                  style={{ background: 'var(--mm-soft)', border: `1px solid ${LINE}`, color: INK }}>
+                  {SORTS.map(o => <option key={o.key} value={o.key}>{o.label}</option>)}
+                </select>
+                <ChevronDown className="w-4 h-4 absolute right-4 top-1/2 -translate-y-1/2 pointer-events-none" style={{ color: MUTED }} />
+              </div>
             </div>
-            <select value={sort} onChange={e => setSort(e.target.value)} aria-label="Sort"
-              className="mm-field h-11 rounded-2xl px-3 text-sm font-bold cursor-pointer"
-              style={{ background: 'var(--mm-soft)', border: `1px solid ${LINE}`, color: INK }}>
-              {SORTS.map(s => <option key={s.key} value={s.key}>{s.label}</option>)}
-            </select>
+
+            <div className="flex items-center gap-3" style={{ borderTop: `1px solid ${LINE}`, paddingTop: 12 }}>
+              <div role="tablist" aria-label="Filter assessments" className="mm-noscroll flex gap-2 overflow-x-auto flex-1 min-w-0 py-0.5">
+                {FILTERS.map(f => {
+                  const on = filter === f.key;
+                  const empty = counts[f.key] === 0 && !on;
+                  return (
+                    <button key={f.key} type="button" role="tab" aria-selected={on} onClick={() => setFilter(f.key)}
+                      className="flex-shrink-0 inline-flex items-center gap-2 px-4 h-10 rounded-full text-sm font-bold whitespace-nowrap transition-colors"
+                      style={{
+                        ...(on
+                          ? { background: ACCENT, color: '#fff', boxShadow: '0 12px 24px -12px #ea580c' }
+                          : { background: 'var(--mm-soft)', color: 'var(--mm-nav)', border: `1px solid ${LINE}` }),
+                        opacity: empty ? 0.6 : 1,
+                      }}>
+                      <f.icon className="w-4 h-4" /> {f.label}
+                      <span className="min-w-[1.4rem] text-center text-[11px] font-extrabold px-1.5 py-0.5 rounded-full"
+                        style={{ background: on ? 'rgba(255,255,255,0.22)' : 'var(--mm-soft2)' }}>{counts[f.key]}</span>
+                    </button>
+                  );
+                })}
+              </div>
+              <div className="hidden md:flex items-center gap-3 flex-shrink-0 text-xs" style={{ color: MUTED }}>
+                <span>Showing <strong style={{ color: INK }}>{sorted.length}</strong> of {assessments.length}</span>
+                {(query || filter !== 'all' || sort !== 'default') && (
+                  <button type="button" onClick={() => { setQuery(''); setFilter('all'); setSort('default'); }}
+                    className="font-extrabold px-3 h-8 rounded-full" style={{ color: 'var(--mm-accent-text)', background: 'rgba(234,88,12,0.10)' }}>
+                    Reset
+                  </button>
+                )}
+              </div>
+            </div>
           </div>
 
           {sorted.length === 0 ? (
