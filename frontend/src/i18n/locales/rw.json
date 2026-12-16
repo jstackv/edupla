@@ -72,7 +72,8 @@
     "institutionsBilling": "Ibigo n'Kwishyura",
     "treasury": "Ubugenzuzi bw'Amafaranga",
     "systemHealth": "Imikorere y'Uburyo",
-    "tasks": "Imirimo"
+    "tasks": "Imirimo",
+    "userGuide": "Imfashanyigisho"
   },
   "roles": {
     "teacherPortal": "Urubuga rw'Umwarimu",
@@ -1445,5 +1446,23 @@
     "tplGeneral": "Itangazo rusange",
     "tplGeneralTitle": "Itangazo rusange",
     "tplGeneralBody": "Bakundwa banyeshuri,\n\n[Andika ubutumwa bwawe hano.]\n\nIcyingenzi: [Ibisobanuro]\n\nMurakoze cyane."
+  },
+  "userGuide": {
+    "title": "Imfashanyigisho",
+    "subtitle": "Ubuyobozi bw'intambwe ku yindi, burimo amafoto, bwo gukoresha EDUPLA",
+    "materials": "Imfashanyigisho",
+    "yourGuides": "Imfashanyigisho zawe",
+    "otherGuides": "Imfashanyigisho z'indi nshingano",
+    "new": "Nshya",
+    "pages": "impapuro {{count}}",
+    "preview": "Reba",
+    "download": "Kuramo PDF",
+    "openNewTab": "Fungura mu rupapuro rushya",
+    "previewHint": "Niba kureba bidagaragara kuri telefoni yawe, koresha Fungura mu rupapuro rushya cyangwa Kuramo PDF.",
+    "englishOnly": "Imfashanyigisho zanditse mu Cyongereza.",
+    "bannerTitle": "Ukeneye ubufasha mu gutangira?",
+    "bannerText": "Soma imfashanyigisho ya EDUPLA ijyanye n'uruhare rwawe — intambwe ku yindi, hamwe n'amafoto.",
+    "bannerButton": "Fungura imfashanyigisho",
+    "dismiss": "Funga"
   }
 }

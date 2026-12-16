@@ -15,7 +15,9 @@ import {
   UserCircle, Settings, Bell, Search, Home,
   Layers, UserPlus, AlertTriangle, X, Crown, ClipboardCheck,
   Building2, Wallet, MessageCircle, Activity, Laptop2, ShieldCheck, Award,
+  LifeBuoy,
 } from 'lucide-react';
+import GuideBanner from './GuideBanner';
 import NotificationPanel from './NotificationPanel';
 import LanguageSwitcher from './LanguageSwitcher';
 import BrandMark from '../common/BrandMark';
@@ -441,6 +443,7 @@ export default function Layout({ children }) {
   const pageTitle =
     location.pathname === '/profile'  ? t('common.profile')  :
     location.pathname === '/settings' ? t('common.settings') :
+    location.pathname === '/user-guide' ? t('nav.userGuide') :
     location.pathname === '/teacher/assessments-grade' ? t('nav.gradebook') :
     location.pathname === '/admin/assessments' ? t('nav.curriculum') :
     location.pathname === '/teacher/groups' ? t('nav.discussion') :
@@ -571,6 +574,7 @@ export default function Layout({ children }) {
 
       {/* Bottom */}
       <div style={{ padding: 8, borderTop: `1px solid ${dark ? 'rgba(245,158,11,0.10)' : 'rgba(217,119,6,0.15)'}`, flexShrink: 0 }}>
+        <SuperAdminNavItem link={{ to: '/user-guide', icon: LifeBuoy, labelKey: 'nav.userGuide' }} location={location} collapsed={collapsed} dark={dark} onNav={onNav} />
         <SuperAdminNavItem link={{ to: '/profile', icon: UserCircle, labelKey: 'common.profile' }} location={location} collapsed={collapsed} dark={dark} onNav={onNav} />
         <SuperAdminNavItem link={{ to: '/settings', icon: Settings, labelKey: 'common.settings' }} location={location} collapsed={collapsed} dark={dark} onNav={onNav} />
         <button
@@ -677,6 +681,7 @@ export default function Layout({ children }) {
 
       {/* Bottom */}
       <div style={{ padding: 8, borderTop: `1px solid ${dark ? '#262626' : '#e5e7eb'}`, flexShrink: 0 }}>
+        <NavItem link={{ to: '/user-guide', icon: LifeBuoy, labelKey: 'nav.userGuide' }} location={location} collapsed={collapsed} dark={dark} onNav={onNav} />
         <NavItem link={{ to: '/profile', icon: UserCircle, labelKey: 'common.profile' }} location={location} collapsed={collapsed} dark={dark} onNav={onNav} />
         <NavItem link={{ to: '/settings', icon: Settings, labelKey: 'common.settings' }} location={location} collapsed={collapsed} dark={dark} onNav={onNav} />
         <button
@@ -913,6 +918,7 @@ export default function Layout({ children }) {
 
           {/* PAGE CONTENT */}
           <main className="edupla-main" style={{ flex: 1, overflowY: 'auto', padding: '20px 24px', background: dark ? '#0f0f0f' : '#f4f5f7' }}>
+            <GuideBanner />
             {children}
           </main>
         </div>

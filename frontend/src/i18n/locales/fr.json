@@ -72,7 +72,8 @@
     "institutionsBilling": "Établissements et facturation",
     "treasury": "Trésorerie",
     "systemHealth": "État du système",
-    "tasks": "Tâches"
+    "tasks": "Tâches",
+    "userGuide": "Guide d'utilisation"
   },
   "roles": {
     "teacherPortal": "Portail enseignant",
@@ -1444,5 +1445,23 @@
     "tplGeneral": "Avis général",
     "tplGeneralTitle": "Avis général",
     "tplGeneralBody": "Chers élèves,\n\n[Écrivez votre message ici.]\n\nPoint important: [Détail]\n\nMerci de votre attention."
+  },
+  "userGuide": {
+    "title": "Guide d'utilisation",
+    "subtitle": "Des guides pas à pas, avec captures d'écran, pour utiliser EDUPLA",
+    "materials": "Guides",
+    "yourGuides": "Vos guides",
+    "otherGuides": "Guides des autres rôles",
+    "new": "Nouveau",
+    "pages": "{{count}} pages",
+    "preview": "Aperçu",
+    "download": "Télécharger le PDF",
+    "openNewTab": "Ouvrir dans un nouvel onglet",
+    "previewHint": "Si l'aperçu ne s'affiche pas sur votre appareil, utilisez Ouvrir dans un nouvel onglet ou Télécharger le PDF.",
+    "englishOnly": "Les guides sont rédigés en anglais.",
+    "bannerTitle": "Besoin d’aide pour démarrer ?",
+    "bannerText": "Lisez le guide d'utilisation d'EDUPLA pour votre rôle — pas à pas, avec des images.",
+    "bannerButton": "Ouvrir le guide",
+    "dismiss": "Fermer"
   }
 }

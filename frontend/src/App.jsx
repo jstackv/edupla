@@ -45,6 +45,7 @@ const StudentDocuments = lazy(() => import('./pages/student/Documents'));
 const StudentMyMarks = lazy(() => import('./pages/student/MyMarks'));
 const StudentAssignments = lazy(() => import('./pages/student/Assignments'));
 const StudentAnnouncements = lazy(() => import('./pages/student/Announcements'));
+const UserGuide = lazy(() => import('./pages/UserGuide'));
 const StudentGroups = lazy(() => import('./pages/student/Groups'));
 const StudentAssessments = lazy(() => import('./pages/student/Assessments'));
 const AttemptAssessment = lazy(() => import('./pages/student/AttemptAssessment'));
@@ -317,6 +318,7 @@ function AppRoutes() {
       {/* Shared authenticated routes */}
       <Route path="/profile"  element={<AnyRoute><Profile /></AnyRoute>} />
       <Route path="/settings" element={<AnyRoute><Settings /></AnyRoute>} />
+      <Route path="/user-guide" element={<AnyRoute><UserGuide /></AnyRoute>} />
 
       {/* Teacher routes */}
       <Route path="/teacher/dashboard"     element={<TeacherRoute><TeacherDashboard /></TeacherRoute>} />

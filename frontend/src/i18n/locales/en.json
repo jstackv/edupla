@@ -54,7 +54,8 @@
     "control": "Control Panel",
     "dashboard": "Dashboard",
     "announcements": "Announcements",
-    "tasks": "Tasks"
+    "tasks": "Tasks",
+    "userGuide": "User Guide"
   },
   "roles": {
     "teacherPortal": "Teacher Portal",
@@ -1426,5 +1427,23 @@
     "tplGeneral": "General notice",
     "tplGeneralTitle": "General notice",
     "tplGeneralBody": "Dear Students,\n\n[Write your message here.]\n\nKey point: [Detail]\n\nThank you for your attention."
+  },
+  "userGuide": {
+    "title": "User Guide",
+    "subtitle": "Step-by-step guides with screenshots for using EDUPLA",
+    "materials": "Guides",
+    "yourGuides": "Your guides",
+    "otherGuides": "Guides for other roles",
+    "new": "New",
+    "pages": "{{count}} pages",
+    "preview": "Preview",
+    "download": "Download PDF",
+    "openNewTab": "Open in new tab",
+    "previewHint": "If the preview does not show on your device, use Open in new tab or Download PDF.",
+    "englishOnly": "The guides are written in English.",
+    "bannerTitle": "Need help getting started?",
+    "bannerText": "Read the EDUPLA user guide for your role — step by step, with pictures.",
+    "bannerButton": "Open user guide",
+    "dismiss": "Dismiss"
   }
 }

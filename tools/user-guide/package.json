@@ -1,0 +1,9 @@
+{
+  "name": "edupla-user-guide-tools",
+  "private": true,
+  "type": "module",
+  "description": "Builds the EDUPLA user-guide PDFs (and, optionally, regenerates their screenshots).",
+  "scripts": { "build": "node build.mjs", "sync": "node sync-to-app.mjs" },
+  "dependencies": { "pdfjs-dist": "3.11.174", "puppeteer-core": "^24.0.0" },
+  "optionalDependencies": { "@sparticuz/chromium": "^140.0.0" }
+}
