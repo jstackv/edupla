@@ -14,8 +14,8 @@
 const mongoose = require('mongoose');
 const { Readable } = require('stream');
 const archiver = require('archiver');
-const { Document, DocumentPack, Class, User } = require('../models/db');
-const { notifyDocumentPosted } = require('../services/emailService');
+const { Document, DocumentPack, Class, User, Course } = require('../models/db');
+const { notifyMaterialShared } = require('../services/emailService');
 const { createInAppNotification, getTeacherEmail } = require('../services/notificationHelpers');
 const { buildDownloadFilename } = require('../utils/downloadFilename');
 const { getAccessibleClassIds } = require('../utils/classAccess');
@@ -268,6 +268,7 @@ const createPack = async (req, res) => {
         studentEmails = cls?.students?.map(s => s.email).filter(Boolean) || [];
         className = cls?.name || null;
       }
+      const course = courseId ? await Course.findById(courseId, 'name code').lean() : null;
       await createInAppNotification({
         title: `New ${label}: ${name}`,
         message: `${teacher?.name || 'Your teacher'} shared ${label} "${name}" (${files.length} file${files.length === 1 ? '' : 's'})${className ? ' in ' + className : ''}.`,
@@ -279,11 +280,12 @@ const createPack = async (req, res) => {
         courseId: courseId || null,
       });
       if (studentEmails.length) {
-        await notifyDocumentPosted({
+        await notifyMaterialShared({
           studentEmails, teacherEmail,
-          documentTitle: name, className,
+          packName: name, packId: pack._id, category, description,
+          files: files.map(f => ({ title: f.title || titleFromName(f.original_name), original_name: f.original_name, mime_type: f.mime_type, size: f.size })),
+          className, moduleName: course?.name, moduleCode: course?.code,
           teacherName: teacher?.name || 'Your teacher',
-          description, category: category === 'notes' ? 'note' : 'assessment',
         }).catch(err => console.error('Email error:', err.message));
       }
     } catch (err) { console.error('Notification error (pack):', err.message); }
@@ -350,7 +352,7 @@ const addPackFiles = async (req, res) => {
     await DocumentPack.updateOne({ _id: pack._id }, { $set: { updated_at: new Date() } });
 
     try {
-      const cls = pack.class_id ? await Class.findById(pack.class_id, 'name').lean() : null;
+      const cls = pack.class_id ? await Class.findById(pack.class_id).populate('students', 'email').lean() : null;
       await createInAppNotification({
         title: `${CATEGORY_LABELS[normalisePackCategory(pack.category, 'assessment')]} Updated: ${pack.name}`,
         message: `${files.length} new file${files.length === 1 ? '' : 's'} added to "${pack.name}"${cls?.name ? ' in ' + cls.name : ''}.`,
@@ -361,6 +363,21 @@ const addPackFiles = async (req, res) => {
         linkId: pack._id,
         courseId: pack.course_id || null,
       });
+      const studentEmails = cls?.students?.map(st => st.email).filter(Boolean) || [];
+      if (studentEmails.length) {
+        const [teacher, teacherEmail, course] = await Promise.all([
+          User.findById(req.session.user.id, 'name').lean(),
+          getTeacherEmail(req.session.user.id),
+          pack.course_id ? Course.findById(pack.course_id, 'name code').lean() : null,
+        ]);
+        await notifyMaterialShared({
+          studentEmails, teacherEmail,
+          packName: pack.name, packId: pack._id, category: normalisePackCategory(pack.category, 'assessment'), description: '', added: true,
+          files: files.map(f => ({ title: f.title || titleFromName(f.original_name), original_name: f.original_name, mime_type: f.mime_type, size: f.size })),
+          className: cls?.name || null, moduleName: course?.name, moduleCode: course?.code,
+          teacherName: teacher?.name || 'Your teacher',
+        }).catch(err => console.error('Email error:', err.message));
+      }
     } catch (err) { console.error('Notification error (pack add):', err.message); }
 
     res.status(201).json({ message: 'Files added to the pack' });

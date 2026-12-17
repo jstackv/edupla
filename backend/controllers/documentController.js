@@ -1,7 +1,7 @@
 const mongoose = require('mongoose');
 const { Document, DocumentPack, Class, Course, User } = require('../models/db');
 const { cloudinary, getResourceType } = require('../middleware/upload');
-const { notifyDocumentPosted } = require('../services/emailService');
+const { notifyMaterialShared } = require('../services/emailService');
 const { createInAppNotification, getStudentEmails, getTeacherEmail } = require('../services/notificationHelpers');
 const { buildDownloadFilename, streamWithFilename } = require('../utils/downloadFilename');
 const { getAccessibleClassIds, getOtherAccessibleClasses } = require('../utils/classAccess');
@@ -184,11 +184,13 @@ const uploadDocument = async (req, res) => {
         courseId: courseId || null,
       });
       if (studentEmails.length) {
-        await notifyDocumentPosted({
+        const course = courseId ? await Course.findById(courseId, 'name code').lean() : null;
+        await notifyMaterialShared({
           studentEmails, teacherEmail,
-          documentTitle: title, className,
+          packName: title, packId: doc._id, category: isAssessment ? 'assessment' : 'notes', description,
+          files: [{ title, original_name: req.file.originalname, mime_type: req.file.mimetype, size: req.file.size }],
+          className, moduleName: course?.name, moduleCode: course?.code,
           teacherName: teacher?.name || 'Your teacher',
-          description, category,
         }).catch(err => console.error('Email error:', err.message));
       }
     } catch (err) { console.error('Notification error (document):', err.message); }

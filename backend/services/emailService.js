@@ -720,13 +720,13 @@ async function notifyDocumentPosted({ studentEmails, teacherEmail, documentTitle
 const escHtml = (v) => String(v ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 const letterText = (v) => escHtml(String(v ?? '').replace(/\p{Extended_Pictographic}[\uFE0F\u200D]*/gu, '').replace(/[ \t]{2,}/g, ' ').trim());
 
-function buildLetterHtml({ title, content, className, teacherName, announcementId, date = new Date() }) {
+function buildLetterHtml({ title, content, className, teacherName, announcementId, date = new Date(), parsed: parsedIn, kindLabel, refPrefix = 'ANN' }) {
   const F = APP_FONT;
   const ink = BRAND.textPrimary, soft = BRAND.textSecondary, rule = BRAND.ticketBorder;
   const p = `margin:0 0 14px;font-family:${F};font-size:15px;line-height:1.75;color:${ink};`;
-  const parsed = parseLetter(content);
+  const parsed = parsedIn || parseLetter(content);
   const when = fmtDate(date, 'en-GB', { day: 'numeric', month: 'long', year: 'numeric' });
-  const ref = `EDU/ANN/${String(announcementId || 'DRAFT').slice(-6).toUpperCase()}`;
+  const ref = `EDU/${refPrefix}/${String(announcementId || 'DRAFT').slice(-6).toUpperCase()}`;
   const subject = letterText(title) || escHtml(title);
   const recipient = className ? `Students of ${escHtml(className)}` : 'All students';
   const sender = teacherName ? `${escHtml(teacherName)}, Teacher` : 'Teacher';
@@ -772,7 +772,7 @@ function buildLetterHtml({ title, content, className, teacherName, announcementI
       <table width="100%" cellpadding="0" cellspacing="0" role="presentation"><tr>
         <td valign="bottom" style="font-family:${F};">
           <div style="font-size:20px;line-height:1;font-weight:800;letter-spacing:-0.01em;color:${ink};">EDU<span style="color:${BRAND.accentDeep};">PLA</span></div>
-          <div style="margin-top:6px;font-size:10px;font-weight:700;letter-spacing:0.18em;text-transform:uppercase;color:${BRAND.textMuted};">${className ? 'Class announcement' : 'General announcement'}</div>
+          <div style="margin-top:6px;font-size:10px;font-weight:700;letter-spacing:0.18em;text-transform:uppercase;color:${BRAND.textMuted};">${escHtml(kindLabel || (className ? 'Class announcement' : 'General announcement'))}</div>
         </td>
         <td valign="bottom" align="right" style="font-family:${F};font-size:13px;color:${ink};">${escHtml(when)}<div style="margin-top:3px;font-size:11px;color:${BRAND.textMuted};">Ref. ${escHtml(ref)}</div></td>
       </tr></table>
@@ -806,6 +806,112 @@ async function notifyAnnouncement({ studentEmails, teacherEmail, announcementTit
     ...(teacherEmail ? { bcc: teacherEmail } : {}),
     subject: `Announcement: ${plainTitle}`,
     html: wrapEmail({ title: 'New Announcement', preheader: escHtml(`${teacherName}: ${plainTitle}`), badge: badgeChip(escHtml(className || 'Announcement'), 'accent'), icon: '📣', status: 'accent', body, font: APP_FONT }),
+  });
+}
+
+// ═════════════════════════════════════════════════════════════════════
+//  Study material shared / added (notify students) — a detailed letter
+// ═════════════════════════════════════════════════════════════════════
+const MATERIAL_KINDS = {
+  notes: {
+    label: 'Notes',
+    purpose: 'These notes support the lessons you follow in class. They are meant to be read before and after each lesson, so that you arrive prepared and can revise what you have learnt.',
+    tips: ['Read the notes before the next lesson and write down any question you want to ask.', 'Summarise each chapter in your own words — it helps you remember.', 'Keep a copy on your phone or computer so that you can revise offline.'],
+  },
+  assessment: {
+    label: 'Assessment Material',
+    purpose: 'This assessment material has been shared to help you prepare for your assessments. Read the instructions inside each document carefully.',
+    tips: ['Read all the instructions before you start answering.', 'Plan your time: decide how long to spend on each question.', 'Ask your teacher about anything that is unclear well before the assessment date.'],
+  },
+  marking_scheme: {
+    label: 'Marking Scheme',
+    purpose: 'A marking scheme shows how the marks are awarded for each question and what a complete answer looks like. Use it to check your own work and to understand exactly what is expected in an assessment.',
+    tips: ['Attempt the questions yourself first, then compare your answers with the marking scheme.', 'Note where you lost marks and revise those topics.', 'Notice how answers are structured to earn full marks.'],
+  },
+  model_questions: {
+    label: 'Model Questions',
+    purpose: 'These model questions will help you practise for your assessments. They follow the style of the questions you can expect.',
+    tips: ['Answer them on your own first, in a quiet place and with a time limit.', 'Check your answers with your teacher or with the marking scheme.', 'Come back to the questions you found difficult after a few days.'],
+  },
+  past_papers: {
+    label: 'Past Papers',
+    purpose: 'These past papers show the format, length and level of difficulty of earlier assessments. They are one of the best ways to prepare.',
+    tips: ['Practise a full paper in exam conditions: no notes and a timer.', 'Mark yourself honestly and list the topics to improve.', 'Do the same paper again after revising to see your progress.'],
+  },
+};
+const materialKind = (c) => MATERIAL_KINDS[c] || MATERIAL_KINDS[c === 'note' ? 'notes' : 'assessment'];
+
+const humanSize = (b) => (!b ? '' : b < 1024 * 1024 ? `${Math.max(1, Math.round(b / 1024))} KB` : `${(b / 1048576).toFixed(1)} MB`);
+function fileKind(name = '', mime = '') {
+  const ext = String(name).split('.').pop().toLowerCase();
+  const m = String(mime).toLowerCase();
+  if (ext === 'pdf' || m.includes('pdf')) return 'PDF';
+  if (['doc', 'docx'].includes(ext) || m.includes('word')) return 'Word document';
+  if (['xls', 'xlsx', 'csv'].includes(ext) || m.includes('sheet') || m.includes('excel')) return 'Excel sheet';
+  if (['ppt', 'pptx'].includes(ext) || m.includes('presentation') || m.includes('powerpoint')) return 'PowerPoint';
+  if (['png', 'jpg', 'jpeg', 'gif', 'webp'].includes(ext) || m.startsWith('image/')) return 'Image';
+  if (['zip', 'rar', '7z'].includes(ext) || m.includes('zip')) return 'ZIP archive';
+  if (['mp4', 'mov', 'webm'].includes(ext) || m.startsWith('video/')) return 'Video';
+  if (['mp3', 'wav', 'm4a'].includes(ext) || m.startsWith('audio/')) return 'Audio';
+  return ext && ext.length <= 5 ? ext.toUpperCase() : 'File';
+}
+
+/* Builds the structured letter (the same shape parseLetter produces) so that layout, escaping and
+   typography are shared with announcements. Exported for tests. */
+function buildMaterialLetter({ packName, category, description, files = [], className, moduleName, moduleCode, teacherName, added = false, date = new Date() }) {
+  const k = materialKind(category);
+  const module = moduleName ? String(moduleName).toUpperCase() : null;
+  const n = files.length;
+  const blocks = [];
+
+  blocks.push({ type: 'paragraph', text: added
+    ? `Please be informed that ${n === 1 ? 'a new file has' : `${n} new files have`} been added to the ${k.label} pack "${packName}"${module ? ` for the ${module} module` : ''} on the EDUPLA platform${teacherName ? ` by ${teacherName}` : ''}.`
+    : `Please be informed that new ${k.label.toLowerCase()}${module ? ` for the ${module} module` : ''} have been uploaded to the EDUPLA platform${teacherName ? ` by ${teacherName}` : ''}.` });
+  blocks.push({ type: 'paragraph', text: k.purpose });
+  if (description && String(description).trim()) blocks.push({ type: 'labelled', label: 'A note from your teacher', text: String(description).trim() });
+
+  blocks.push({ type: 'fact', label: 'Material', value: k.label });
+  blocks.push({ type: 'fact', label: 'Pack', value: packName });
+  if (module) blocks.push({ type: 'fact', label: 'Module', value: `${module}${moduleCode ? ` (${moduleCode})` : ''}` });
+  if (className) blocks.push({ type: 'fact', label: 'Class', value: className });
+  blocks.push({ type: 'fact', label: added ? 'New files' : 'Files', value: String(n) });
+  blocks.push({ type: 'fact', label: 'Date shared', value: fmtDate(date, 'en-GB', { day: 'numeric', month: 'long', year: 'numeric' }) });
+
+  if (n) {
+    const shown = files.slice(0, 15).map(f => {
+      const bits = [fileKind(f.original_name || f.title, f.mime_type), humanSize(f.size || f.file_size)].filter(Boolean).join(', ');
+      return `${f.title || f.original_name || 'Untitled file'}${bits ? ` (${bits})` : ''}`;
+    });
+    if (n > 15) shown.push(`…and ${n - 15} more file${n - 15 === 1 ? '' : 's'}`);
+    blocks.push({ type: 'section', heading: added ? 'New files in this pack' : (n === 1 ? 'File shared' : `Files shared (${n} files)`), items: shown, ordered: false });
+  }
+
+  blocks.push({ type: 'steps', heading: 'How to access the material', items: [
+    'Log in to EDUPLA using your credentials.',
+    'Open Study Materials from the side menu.',
+    module ? `Select the module ${module}.` : 'Select the module.',
+    `Choose ${k.label} and open the pack "${packName}".`,
+    'Open or download the files you need.',
+  ] });
+  blocks.push({ type: 'section', heading: 'How to make the most of it', items: k.tips });
+  blocks.push({ type: 'warning', heading: 'Important', text: 'Download the files you need while you have a good internet connection. Kindly share this information with colleagues who have not yet signed in to EDUPLA, so that everyone is informed and has access to the material.' });
+  return { salutation: 'Dear Students,', blocks, closing: 'Wishing you success in your studies.', hasSignoff: false };
+}
+
+async function notifyMaterialShared({ studentEmails, teacherEmail, packName, packId, category, description, files, className, moduleName, moduleCode, teacherName, added = false }) {
+  if (!studentEmails?.length) return;
+  const k = materialKind(category);
+  const parsed = buildMaterialLetter({ packName, category, description, files, className, moduleName, moduleCode, teacherName, added });
+  const subjectTitle = added ? `${k.label} updated: ${packName}` : `${k.label} uploaded: ${packName}`;
+  const body = `
+    <p style="margin:0 0 20px;font-size:14px;color:${BRAND.textSecondary};">${escHtml(teacherName || 'Your teacher')} has ${added ? 'added new files to' : 'shared'} ${escHtml(k.label.toLowerCase())}${className ? ` for ${escHtml(className)}` : ''}.</p>
+    ${buildLetterHtml({ title: subjectTitle, className, teacherName, announcementId: packId, parsed, kindLabel: className ? 'Class study material' : 'Study material', refPrefix: 'DOC' })}
+    ${ctaBtn('Open Study Materials →', `${APP_URL()}/student/documents`)}`;
+  await sendMail({
+    to: studentEmails,
+    ...(teacherEmail ? { bcc: teacherEmail } : {}),
+    subject: `New ${k.label}: ${String(packName).replace(/\p{Extended_Pictographic}[\uFE0F\u200D]*/gu, '').trim()}${className ? ' — ' + className : ''}`,
+    html: wrapEmail({ title: added ? `${k.label} Updated` : `New ${k.label}`, preheader: escHtml(`${teacherName}: ${packName}`), badge: badgeChip(escHtml(className || k.label), 'accent'), icon: '📚', status: 'accent', body, font: APP_FONT }),
   });
 }
 
@@ -863,4 +969,7 @@ module.exports = {
   notifyAssignmentSubmitted,
   notifyDocumentPosted,
   notifyAnnouncement,
+  notifyMaterialShared,
+  buildMaterialLetter,
+  buildLetterHtml,
 };
