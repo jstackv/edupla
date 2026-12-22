@@ -682,35 +682,6 @@ async function notifyAssignmentSubmitted({ teacherEmail, studentName, assignment
 }
 
 // ═══════════════════════════════════════════════════════════════════════════
-//  5. New document posted (notify students)
-// ═══════════════════════════════════════════════════════════════════════════
-async function notifyDocumentPosted({ studentEmails, teacherEmail, documentTitle, className, teacherName, description, category }) {
-  if (!studentEmails?.length) return;
-  const isAssessment = category === 'assessment';
-  const kind = isAssessment ? 'Assessment Material' : 'Document';
-
-  const body = `
-    <p style="margin:0 0 20px;font-size:14px;color:${BRAND.textSecondary};">${isAssessment ? 'New assessment material is available for your class.' : 'New study material is available for your class.'}</p>
-    ${ticketCard({
-      name: documentTitle,
-      subtitle: description || (className || 'All classes'),
-      avatarText: '📄',
-      rows: [
-        { label: 'Class', value: className || 'All classes', icon: false },
-        { label: 'Shared by', value: teacherName, icon: false },
-      ],
-    })}
-    ${ctaBtn(isAssessment ? 'View Assessment Material →' : 'View Document →', `${APP_URL()}/student/documents${isAssessment ? '?tab=assessment' : ''}`)}`;
-
-  await sendMail({
-    to: studentEmails,
-    ...(teacherEmail ? { bcc: teacherEmail } : {}),
-    subject: `📄 New ${kind}: ${documentTitle}${className ? ' — ' + className : ''}`,
-    html: wrapEmail({ title: `New ${kind}`, preheader: `${teacherName} shared: ${documentTitle}`, badge: badgeChip(className || kind, 'accent'), icon: '📄', status: 'accent', body }),
-  });
-}
-
-// ═══════════════════════════════════════════════════════════════════════════
 //  6. New announcement (notify students)
 // ═══════════════════════════════════════════════════════════════════════════
 // ── Announcement as a formal letter ─────────────────────────────────────────
@@ -813,30 +784,33 @@ async function notifyAnnouncement({ studentEmails, teacherEmail, announcementTit
 //  Study material shared / added (notify students) — a detailed letter
 // ═════════════════════════════════════════════════════════════════════
 const MATERIAL_KINDS = {
+  // label  = how the material is named in the email ("Marking guide shared")
+  // share  = how it reads in a sentence ("has shared a marking guide")
+  // menu   = the exact tab students click in Study Materials
   notes: {
-    label: 'Notes',
-    purpose: 'These notes support the lessons you follow in class. They are meant to be read before and after each lesson, so that you arrive prepared and can revise what you have learnt.',
-    tips: ['Read the notes before the next lesson and write down any question you want to ask.', 'Summarise each chapter in your own words — it helps you remember.', 'Keep a copy on your phone or computer so that you can revise offline.'],
+    label: 'Notes', lower: 'notes', share: 'notes', have: 'have', menu: 'Notes',
+    purpose: 'These notes support the lessons you follow in class. Use them before a lesson to arrive prepared, after a lesson to revise what you have learnt, or whenever you need to review a topic.',
+    tips: ['Read the notes before the next lesson and write down any question you want to ask.', 'Summarise each chapter in your own words — it helps you remember.', 'Keep a copy on your phone or computer so that you can read it offline.'],
   },
   assessment: {
-    label: 'Assessment Material',
-    purpose: 'This assessment material has been shared to help you prepare for your assessments. Read the instructions inside each document carefully.',
-    tips: ['Read all the instructions before you start answering.', 'Plan your time: decide how long to spend on each question.', 'Ask your teacher about anything that is unclear well before the assessment date.'],
+    label: 'Exam', lower: 'exam', share: 'an exam', have: 'has', menu: 'Assess & Exams',
+    purpose: 'This exam is shared for your study and reference. Use it to review the topics covered, to check your own answers and to learn from the way the questions are set.',
+    tips: ['Read the instructions and each question carefully.', 'Try the questions again on your own, without looking at any answers.', 'Ask your teacher about anything you do not understand.'],
   },
   marking_scheme: {
-    label: 'Marking Scheme',
-    purpose: 'A marking scheme shows how the marks are awarded for each question and what a complete answer looks like. Use it to check your own work and to understand exactly what is expected in an assessment.',
-    tips: ['Attempt the questions yourself first, then compare your answers with the marking scheme.', 'Note where you lost marks and revise those topics.', 'Notice how answers are structured to earn full marks.'],
+    label: 'Marking guide', lower: 'marking guide', share: 'a marking guide', have: 'has', menu: 'Marking Scheme',
+    purpose: 'The marking guide shows how the marks are awarded for each question and what a complete answer looks like. Use it to check your own work, to understand where marks are gained or lost, and to improve your answers.',
+    tips: ['Attempt the questions yourself first, then compare your answers with the marking guide.', 'Note where you lost marks and revise those topics.', 'Notice how a complete answer is structured.'],
   },
   model_questions: {
-    label: 'Model Questions',
-    purpose: 'These model questions will help you practise for your assessments. They follow the style of the questions you can expect.',
-    tips: ['Answer them on your own first, in a quiet place and with a time limit.', 'Check your answers with your teacher or with the marking scheme.', 'Come back to the questions you found difficult after a few days.'],
+    label: 'Model questions', lower: 'model questions', share: 'model questions', have: 'have', menu: 'Model Questions',
+    purpose: 'These model questions will help you prepare for your exams and assessments. They follow the style of the questions you can expect.',
+    tips: ['Answer them on your own first, in a quiet place and with a time limit.', 'Check your answers with your teacher or with the marking guide.', 'Come back to the questions you found difficult after a few days.'],
   },
   past_papers: {
-    label: 'Past Papers',
-    purpose: 'These past papers show the format, length and level of difficulty of earlier assessments. They are one of the best ways to prepare.',
-    tips: ['Practise a full paper in exam conditions: no notes and a timer.', 'Mark yourself honestly and list the topics to improve.', 'Do the same paper again after revising to see your progress.'],
+    label: 'Past papers', lower: 'past papers', share: 'past papers', have: 'have', menu: 'Past Papers',
+    purpose: 'These past papers are shared for your study. They show the format, length and level of earlier papers, and how the different topics are tested.',
+    tips: ['Try a paper on your own, with a timer, then check your answers.', 'List the topics you found difficult and review them.', 'Return to the same paper later to see how much you have progressed.'],
   },
 };
 const materialKind = (c) => MATERIAL_KINDS[c] || MATERIAL_KINDS[c === 'note' ? 'notes' : 'assessment'];
@@ -865,8 +839,8 @@ function buildMaterialLetter({ packName, category, description, files = [], clas
   const blocks = [];
 
   blocks.push({ type: 'paragraph', text: added
-    ? `Please be informed that ${n === 1 ? 'a new file has' : `${n} new files have`} been added to the ${k.label} pack "${packName}"${module ? ` for the ${module} module` : ''} on the EDUPLA platform${teacherName ? ` by ${teacherName}` : ''}.`
-    : `Please be informed that new ${k.label.toLowerCase()}${module ? ` for the ${module} module` : ''} have been uploaded to the EDUPLA platform${teacherName ? ` by ${teacherName}` : ''}.` });
+    ? `Please be informed that ${n === 1 ? 'a new file has' : `${n} new files have`} been added to the ${k.lower} pack "${packName}"${module ? ` for the ${module} module` : ''} on the EDUPLA platform${teacherName ? ` by ${teacherName}` : ''}.`
+    : `Please be informed that ${k.share}${module ? ` for the ${module} module` : ''} ${k.have} been uploaded to the EDUPLA platform${teacherName ? ` by ${teacherName}` : ''}.` });
   blocks.push({ type: 'paragraph', text: k.purpose });
   if (description && String(description).trim()) blocks.push({ type: 'labelled', label: 'A note from your teacher', text: String(description).trim() });
 
@@ -890,7 +864,7 @@ function buildMaterialLetter({ packName, category, description, files = [], clas
     'Log in to EDUPLA using your credentials.',
     'Open Study Materials from the side menu.',
     module ? `Select the module ${module}.` : 'Select the module.',
-    `Choose ${k.label} and open the pack "${packName}".`,
+    `Choose ${k.menu} and open the pack "${packName}".`,
     'Open or download the files you need.',
   ] });
   blocks.push({ type: 'section', heading: 'How to make the most of it', items: k.tips });
@@ -902,16 +876,16 @@ async function notifyMaterialShared({ studentEmails, teacherEmail, packName, pac
   if (!studentEmails?.length) return;
   const k = materialKind(category);
   const parsed = buildMaterialLetter({ packName, category, description, files, className, moduleName, moduleCode, teacherName, added });
-  const subjectTitle = added ? `${k.label} updated: ${packName}` : `${k.label} uploaded: ${packName}`;
+  const subjectTitle = added ? `${k.label} updated: ${packName}` : `${k.label} shared: ${packName}`;
   const body = `
-    <p style="margin:0 0 20px;font-size:14px;color:${BRAND.textSecondary};">${escHtml(teacherName || 'Your teacher')} has ${added ? 'added new files to' : 'shared'} ${escHtml(k.label.toLowerCase())}${className ? ` for ${escHtml(className)}` : ''}.</p>
+    <p style="margin:0 0 20px;font-size:14px;color:${BRAND.textSecondary};">${escHtml(teacherName || 'Your teacher')} has ${added ? `added new files to the ${escHtml(k.lower)} pack` : `shared ${escHtml(k.share)}`}${className ? ` for ${escHtml(className)}` : ''}.</p>
     ${buildLetterHtml({ title: subjectTitle, className, teacherName, announcementId: packId, parsed, kindLabel: className ? 'Class study material' : 'Study material', refPrefix: 'DOC' })}
     ${ctaBtn('Open Study Materials →', `${APP_URL()}/student/documents`)}`;
   await sendMail({
     to: studentEmails,
     ...(teacherEmail ? { bcc: teacherEmail } : {}),
-    subject: `New ${k.label}: ${String(packName).replace(/\p{Extended_Pictographic}[\uFE0F\u200D]*/gu, '').trim()}${className ? ' — ' + className : ''}`,
-    html: wrapEmail({ title: added ? `${k.label} Updated` : `New ${k.label}`, preheader: escHtml(`${teacherName}: ${packName}`), badge: badgeChip(escHtml(className || k.label), 'accent'), icon: '📚', status: 'accent', body, font: APP_FONT }),
+    subject: `${added ? k.label + ' updated' : k.label + ' shared'}: ${String(packName).replace(/\p{Extended_Pictographic}[\uFE0F\u200D]*/gu, '').trim()}${className ? ' — ' + className : ''}`,
+    html: wrapEmail({ title: added ? `${k.label} updated` : `${k.label} shared`, preheader: escHtml(`${teacherName}: ${packName}`), badge: badgeChip(escHtml(className || k.label), 'accent'), icon: '📚', status: 'accent', body, font: APP_FONT }),
   });
 }
 
@@ -967,7 +941,6 @@ module.exports = {
   notifyAssignmentPosted,
   notifyDeadlineExtended,
   notifyAssignmentSubmitted,
-  notifyDocumentPosted,
   notifyAnnouncement,
   notifyMaterialShared,
   buildMaterialLetter,

@@ -27,7 +27,7 @@ const PUBLIC_ID_RE = /^edupla\/documents\/[\w.-]+$/;
 // Every document now lives in a pack, and every pack has one category.
 const PACK_CATEGORIES = ['notes', 'assessment', 'marking_scheme', 'model_questions', 'past_papers'];
 const CATEGORY_LABELS = {
-  notes: 'Notes', assessment: 'Assessment', marking_scheme: 'Marking Scheme',
+  notes: 'Notes', assessment: 'Exam', marking_scheme: 'Marking Guide',
   model_questions: 'Model Questions', past_papers: 'Past Papers',
 };
 const normalisePackCategory = (c, fallback = 'notes') => (PACK_CATEGORIES.includes(c) ? c : fallback);

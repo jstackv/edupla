@@ -174,8 +174,8 @@ const uploadDocument = async (req, res) => {
         className = cls?.name || null;
       }
       await createInAppNotification({
-        title: (isAssessment ? 'New Assessment Material: ' : 'New Document: ') + title,
-        message: (teacher?.name || 'Your teacher') + ' shared ' + (isAssessment ? 'assessment material ' : '') + '"' + title + '"' + (className ? ' in ' + className : '') + '.',
+        title: (isAssessment ? 'New Exam: ' : 'New Document: ') + title,
+        message: (teacher?.name || 'Your teacher') + ' shared ' + (isAssessment ? 'an exam ' : '') + '"' + title + '"' + (className ? ' in ' + className : '') + '.',
         type: 'info',
         classId: classId || null,
         teacherId: req.session.user.id,
