@@ -11,6 +11,7 @@ import { ChatNotifyProvider } from './context/ChatNotifyContext';
 import Layout from './components/common/Layout';
 import BrandMark from './components/common/BrandMark';
 
+
 // Landing + Login load eagerly — they're the only two public, SEO-relevant
 // pages, and the ones an anonymous visitor (or Googlebot) actually hits.
 import Login from './pages/auth/Login';
